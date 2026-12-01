@@ -1014,7 +1014,9 @@
             // RSS feed blocks set to open in a pop-up can be opened from any button too.
             state.blocks.filter((b) => b.type === 'feed' && (b.show && b.show !== 'page')).map((b) => ['feed-' + b.id, '📰 ' + ((b.show !== 'popup' && b.sheetTitle) || b.openLabel || 'RSS feed') + ' (RSS feed)']),
             // So can connect cards set to show in a pop-up.
-            state.blocks.filter((b) => b.type === 'form' && b.show === 'popup').map((b) => ['form-' + b.id, '✍️ ' + String(b.title || 'Connect card').replace(/==|\*\*|__/g, '') + ' (connect card)'])) }],
+            state.blocks.filter((b) => b.type === 'form' && b.show === 'popup').map((b) => ['form-' + b.id, '✍️ ' + String(b.title || 'Connect card').replace(/==|\*\*|__/g, '') + ' (connect card)']),
+            // And invite messages shown behind a card or only in a pop-up.
+            state.blocks.filter((b) => b.type === 'copy' && (b.show === 'card' || b.show === 'popup')).map((b) => ['invite-' + b.id, '💌 ' + String(b.sheetTitle || b.title || 'Invite a friend').replace(/==|\*\*|__/g, '') + ' (invite messages)'])) }],
           copy: [{ k: 'text', t: 'textarea', l: 'Text to copy' }, { k: 'toast', t: 'text', l: 'Message after copying' }],
           phone: [{ k: 'phone', t: 'text', l: 'Phone number' }],
           sms: [{ k: 'phone', t: 'text', l: 'Phone number' }, { k: 'body', t: 'text', l: 'Starting message (optional)' }],

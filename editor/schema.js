@@ -277,8 +277,14 @@
     copy: {
       name: 'Invite messages', icon: '💌', desc: 'Ready-made invites people copy or send to a friend in one tap',
       fields: [
-        { k: 'title', t: 'text', l: 'Card title (optional)', rich: true },
-        { k: 'intro', t: 'text', l: 'Line under the title (optional)', rich: true },
+        { k: 'show', t: 'select', l: 'Show it', opts: [['page', 'On the page'], ['card', 'Behind a card with a button'], ['popup', 'Only in a pop-up, opened from another button']], hint: 'Behind a card: the page shows a regular card with a button, and the invites open in a pop-up. Only in a pop-up: on any button, card or hero, choose When tapped → Open one of my pop-up menus or lists, then pick these invites.' },
+        { k: 'cardImage', t: 'image', l: 'Photo on the card (optional)', when: (b) => b.show === 'card' },
+        { k: 'title', t: 'text', l: 'Card title (optional)', rich: true, when: (b) => b.show !== 'popup' },
+        { k: 'intro', t: 'text', l: 'Line under the title (optional)', rich: true, when: (b) => b.show !== 'popup' },
+        { k: 'openLabel', t: 'text', l: 'Card button', ph: 'See invites', when: (b) => b.show === 'card' },
+        { k: 'openIcon', t: 'emoji', l: 'Icon', when: (b) => b.show && b.show !== 'page', hint: 'Shown on the card button and at the top of the pop-up.' },
+        { k: 'sheetTitle', t: 'text', l: 'Pop-up title', ph: 'Same as the card title', when: (b) => b.show && b.show !== 'page' },
+        { k: 'sheetIntro', t: 'text', l: 'Line at the top of the pop-up (optional)', rich: true, when: (b) => b.show && b.show !== 'page' },
         { k: 'btnLabel', t: 'text', l: 'Copy button' },
         { k: 'send', t: 'checkbox', l: 'Show a Send button', hint: 'Opens the phone’s share sheet (Messages, WhatsApp, Instagram…) with the invite already written. Without a share sheet it opens a text message.' },
         { k: 'sendLabel', t: 'text', l: 'Send button', when: (b) => b.send },
@@ -290,7 +296,7 @@
           ],
           newItem: () => ({ label: 'Invite', value: 'Want to come to church with me this Sunday?', toast: '' }) },
       ],
-      defaults: () => ({ title: 'Invite a friend', intro: 'Pick a message, then copy it or send it.', btnLabel: 'Copy', send: true, sendLabel: 'Send', items: [
+      defaults: () => ({ show: 'page', cardImage: '', openLabel: 'See invites', openIcon: '💌', sheetTitle: '', sheetIntro: 'Pick a message, then copy it or send it.', title: 'Invite a friend', intro: 'Pick a message, then copy it or send it.', btnLabel: 'Copy', send: true, sendLabel: 'Send', items: [
         { label: 'Sunday invite', value: 'Hey! I’ve been going to Your Church and I think you’d love it. Want to come with me this Sunday? Services are at 9 and 10:45. yourchurch.org/visit', toast: 'Invite copied. Paste it in a text!' },
       ] }),
       summary: (b) => b.items.map((i) => i.label).join(' · '),

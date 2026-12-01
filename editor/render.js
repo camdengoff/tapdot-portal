@@ -344,14 +344,26 @@
       return '';
     },
     // Invite messages: ready-made invites people copy, or send through the phone's share sheet.
-    copy(b) {
+    copy(b, ctx) {
       const rows = b.items.map((it) =>
         '<div class="td-copy-row">' + (it.label ? '<div class="td-tag">' + md(it.label) + '</div>' : '') +
         '<div class="td-copy-val">' + esc(it.value).replace(/\n/g, '<br>') + '</div>' +
         '<div class="td-copy-btns"><a href="#" class="td-copy-btn td-tap" data-td-act="copy" data-td-text="' + esc(it.value) + '" data-td-toast="' + esc(it.toast || 'Copied!') + '">' + esc(b.btnLabel || 'Copy') + '</a>' +
         (b.send ? '<a href="sms:?&amp;body=' + esc(encodeURIComponent(it.value)) + '" class="td-copy-btn td-copy-send td-tap" data-td-act="invite" data-td-text="' + esc(it.value) + '">' + esc(b.sendLabel || 'Send') + '</a>' : '') +
         '</div></div>').join('');
-      return '<div class="td-copy td-card">' + (b.title ? '<div class="td-copy-title td-head">' + md(b.title) + '</div>' : '') + (b.intro ? '<div class="td-copy-intro">' + md(b.intro) + '</div>' : '') + rows + '</div>';
+      if (b.show !== 'card' && b.show !== 'popup') {
+        return '<div class="td-copy td-card">' + (b.title ? '<div class="td-copy-title td-head">' + md(b.title) + '</div>' : '') + (b.intro ? '<div class="td-copy-intro">' + md(b.intro) + '</div>' : '') + rows + '</div>';
+      }
+      // Behind a card (or another button): the invites live in their own pop-up sheet (drawn in overlays()).
+      const plainT = (v) => String(v || '').replace(/==|\*\*|__/g, '');
+      const title = b.sheetTitle || plainT(b.title) || (b.show === 'card' && b.openLabel) || 'Invite a friend';
+      (ctx.feedSheets = ctx.feedSheets || []).push({ id: 'invite-' + b.id, title, icon: b.openIcon || '', cls: 'td-inv-sheet',
+        html: (b.sheetIntro ? '<div class="td-inv-sheet-intro">' + md(b.sheetIntro) + '</div>' : '') + '<div class="td-copy td-card">' + rows + '</div>' });
+      if (b.show === 'popup') return '';
+      const pic = safeUrl(b.cardImage, true) ? img(b.cardImage, plainT(b.title), 'td-inv-img') : '';
+      return '<div class="td-copy td-card td-inv-card">' + pic + (b.title ? '<div class="td-copy-title td-head">' + md(b.title) + '</div>' : '') + (b.intro ? '<div class="td-copy-intro">' + md(b.intro) + '</div>' : '') +
+        '<div class="td-inv-cta"><a href="#" class="td-btn td-feed-open td-tap" data-td-act="sheet" data-td-sheet="invite-' + esc(b.id) + '">' +
+        (b.openIcon ? '<span class="td-feed-open-ico">' + ico(b.openIcon) + '</span>' : '') + '<span>' + esc(b.openLabel || 'See invites') + '</span></a></div></div>';
     },
     events(b, ctx) {
       ctx.usesEvents = true;
@@ -631,6 +643,11 @@ ${t.pressFx ? '.td-tap:active{transform:scale(.97)}' : ''}
 .td-copy-btn{flex:1;text-align:center;background:var(--td-accent);color:var(--td-accent-text) !important;border-radius:var(--td-btn-radius);padding:9px 14px;font-size:13.5px;font-weight:700;text-decoration:none}
 .td-copy-send{background:rgba(128,128,128,.16);color:inherit !important}
 .td-copy-btn.td-tap:active{filter:brightness(.9)}
+.td-inv-img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+.td-inv-cta{padding:14px 16px 16px}
+.td-inv-card .td-copy-title:first-child{padding-top:16px}
+.td-inv-sheet .td-sheet-body{padding:16px 16px 40px}
+.td-inv-sheet-intro{font-size:14px;color:var(--td-muted);margin:0 2px 12px;line-height:1.45}
 /* spotlight */
 .td-bap{overflow:hidden;padding:0}
 .td-bap-head{position:relative;overflow:hidden;background:#0b1620}
@@ -1498,7 +1515,7 @@ fieldset.td-bad legend,.td-f-check.td-bad span{color:#ef4444}
         '<button class="td-close" data-td-close aria-label="Close">✕</button></div><div class="td-sheet-body td-ev-body" id="td-ev-body"></div></div>\n';
     }
     (ctx.feedSheets || []).forEach((f) => {
-      h += '<div class="td-sheet td-feed-sheet" id="td-sheet-' + esc(f.id) + '"><div class="td-handle"><span></span></div><div class="td-sheet-head"><div class="td-sheet-head-l">' +
+      h += '<div class="td-sheet ' + (f.cls || 'td-feed-sheet') + '" id="td-sheet-' + esc(f.id) + '"><div class="td-handle"><span></span></div><div class="td-sheet-head"><div class="td-sheet-head-l">' +
         (f.icon ? '<div class="td-sheet-icon">' + ico(f.icon) + '</div>' : '') + '<div class="td-sheet-title td-head">' + esc(f.title) + '</div></div>' +
         '<button class="td-close" data-td-close aria-label="Close">✕</button></div><div class="td-sheet-body">' + f.html + '</div></div>\n';
     });
