@@ -372,7 +372,8 @@
         // Title, line and button laid over the photo, with a shade behind them so they stay readable.
         const pos = ['top', 'middle'].includes(b.cardPos) ? b.cardPos : 'bottom';
         const k = Math.max(0, Math.min(90, +b.cardShade || 0)) / 100;
-        const shade = pos === 'middle' ? 'rgba(0,0,0,' + k + ')' : 'linear-gradient(to ' + (pos === 'top' ? 'bottom' : 'top') + ',rgba(0,0,0,' + k + '),rgba(0,0,0,' + (k * 0.35).toFixed(3) + ') 55%,rgba(0,0,0,0))';
+        // One even shade over the whole photo, so moving the text never changes how the photo looks.
+        const shade = 'rgba(0,0,0,' + k + ')';
         top = '<div class="td-inv-head td-inv-' + pos + '" style="aspect-ratio:' + ar + '">' + img(b.cardImage, plainT(b.title), 'td-inv-img') +
           (k ? '<div class="td-inv-shade" style="background:' + shade + '"></div>' : '') +
           '<div class="td-inv-over" style="color:' + cssv(b.cardText || '#ffffff') + '">' + words + cta + '</div></div>';
