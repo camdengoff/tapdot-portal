@@ -363,23 +363,23 @@
       const hasPic = !!safeUrl(b.cardImage, true);
       const ar = /^\d+\/\d+$/.test(b.cardAspect || '') ? b.cardAspect : '16/9';
       const words = (b.title ? '<div class="td-copy-title td-head">' + md(b.title) + '</div>' : '') + (b.intro ? '<div class="td-copy-intro">' + md(b.intro) + '</div>' : '');
-      const over = hasPic && b.cardOver && words;
+      const over = hasPic && b.cardOver;
+      const cta = '<div class="td-inv-cta"><a href="#" class="td-btn td-feed-open td-tap" data-td-act="sheet" data-td-sheet="invite-' + esc(b.id) + '">' +
+        (b.openIcon ? '<span class="td-feed-open-ico">' + ico(b.openIcon) + '</span>' : '') + '<span>' + esc(b.openLabel || 'See invites') + '</span></a></div>';
       const al = ['center', 'right'].includes(b.cardAlign) ? b.cardAlign : 'left';
       let top;
       if (over) {
-        // Title and line laid over the photo, with a shade behind them so they stay readable.
+        // Title, line and button laid over the photo, with a shade behind them so they stay readable.
         const pos = ['top', 'middle'].includes(b.cardPos) ? b.cardPos : 'bottom';
         const k = Math.max(0, Math.min(90, +b.cardShade || 0)) / 100;
         const shade = pos === 'middle' ? 'rgba(0,0,0,' + k + ')' : 'linear-gradient(to ' + (pos === 'top' ? 'bottom' : 'top') + ',rgba(0,0,0,' + k + '),rgba(0,0,0,' + (k * 0.35).toFixed(3) + ') 55%,rgba(0,0,0,0))';
         top = '<div class="td-inv-head td-inv-' + pos + '" style="aspect-ratio:' + ar + '">' + img(b.cardImage, plainT(b.title), 'td-inv-img') +
           (k ? '<div class="td-inv-shade" style="background:' + shade + '"></div>' : '') +
-          '<div class="td-inv-over" style="color:' + cssv(b.cardText || '#ffffff') + '">' + words + '</div></div>';
+          '<div class="td-inv-over" style="color:' + cssv(b.cardText || '#ffffff') + '">' + words + cta + '</div></div>';
       } else {
         top = (hasPic ? img(b.cardImage, plainT(b.title), 'td-inv-img', true).replace('class="td-inv-img"', 'class="td-inv-img" style="aspect-ratio:' + ar + '"') : '') + words;
       }
-      return '<div class="td-copy td-card td-inv-card td-inv-al-' + al + (over ? ' td-inv-overlaid' : '') + '">' + top +
-        '<div class="td-inv-cta"><a href="#" class="td-btn td-feed-open td-tap" data-td-act="sheet" data-td-sheet="invite-' + esc(b.id) + '">' +
-        (b.openIcon ? '<span class="td-feed-open-ico">' + ico(b.openIcon) + '</span>' : '') + '<span>' + esc(b.openLabel || 'See invites') + '</span></a></div></div>';
+      return '<div class="td-copy td-card td-inv-card td-inv-al-' + al + (over ? ' td-inv-overlaid' : '') + '">' + top + (over ? '' : cta) + '</div>';
     },
     events(b, ctx) {
       ctx.usesEvents = true;
@@ -672,6 +672,10 @@ ${t.pressFx ? '.td-tap:active{transform:scale(.97)}' : ''}
 .td-inv-bottom .td-inv-over{justify-content:flex-end}
 .td-inv-over .td-copy-title{padding:0;font-size:22px;line-height:1.15;color:inherit}
 .td-inv-over .td-copy-intro{padding:4px 0 0;opacity:.92;color:inherit}
+.td-inv-over .td-inv-cta{padding:12px 0 0;display:flex;text-shadow:none}
+.td-inv-over .td-feed-open{width:auto;padding:11px 20px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.td-inv-al-center .td-inv-over .td-inv-cta{justify-content:center}
+.td-inv-al-right .td-inv-over .td-inv-cta{justify-content:flex-end}
 .td-inv-card .td-copy-title:first-child{padding-top:16px}
 .td-inv-sheet .td-sheet-body{padding:16px 16px 40px}
 .td-inv-sheet-intro{font-size:14px;color:var(--td-muted);margin:0 2px 12px;line-height:1.45}

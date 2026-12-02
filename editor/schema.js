@@ -280,7 +280,7 @@
         { k: 'show', t: 'select', l: 'Show it', opts: [['page', 'On the page'], ['card', 'Behind a card with a button'], ['popup', 'Only in a pop-up, opened from another button']], hint: 'Behind a card: the page shows a regular card with a button, and the invites open in a pop-up. Only in a pop-up: on any button, card or hero, choose When tapped → Open one of my pop-up menus or lists, then pick these invites.' },
         { k: 'cardImage', t: 'image', l: 'Photo on the card (optional)', when: (b) => b.show === 'card' },
         { k: 'cardAspect', t: 'select', l: 'Photo shape', opts: TD.ASPECTS.filter((a) => a[0] !== 'auto'), when: (b) => b.show === 'card' && !!b.cardImage },
-        { k: 'cardOver', t: 'checkbox', l: 'Put the title and line on the photo', when: (b) => b.show === 'card' && !!b.cardImage },
+        { k: 'cardOver', t: 'checkbox', l: 'Put the title, line and button on the photo', when: (b) => b.show === 'card' && !!b.cardImage },
         { k: 'cardPos', t: 'select', l: 'Text on the photo', opts: [['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']], when: (b) => b.show === 'card' && !!b.cardImage && b.cardOver },
         { k: 'cardShade', t: 'range', l: 'Darken behind the text', min: 0, max: 90, unit: '%', when: (b) => b.show === 'card' && !!b.cardImage && b.cardOver },
         { k: 'cardText', t: 'color', l: 'Text color', when: (b) => b.show === 'card' && !!b.cardImage && b.cardOver },
