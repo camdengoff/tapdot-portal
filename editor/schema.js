@@ -279,6 +279,12 @@
       fields: [
         { k: 'show', t: 'select', l: 'Show it', opts: [['page', 'On the page'], ['card', 'Behind a card with a button'], ['popup', 'Only in a pop-up, opened from another button']], hint: 'Behind a card: the page shows a regular card with a button, and the invites open in a pop-up. Only in a pop-up: on any button, card or hero, choose When tapped → Open one of my pop-up menus or lists, then pick these invites.' },
         { k: 'cardImage', t: 'image', l: 'Photo on the card (optional)', when: (b) => b.show === 'card' },
+        { k: 'cardAspect', t: 'select', l: 'Photo shape', opts: TD.ASPECTS.filter((a) => a[0] !== 'auto'), when: (b) => b.show === 'card' && !!b.cardImage },
+        { k: 'cardOver', t: 'checkbox', l: 'Put the title and line on the photo', when: (b) => b.show === 'card' && !!b.cardImage },
+        { k: 'cardPos', t: 'select', l: 'Text on the photo', opts: [['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']], when: (b) => b.show === 'card' && !!b.cardImage && b.cardOver },
+        { k: 'cardShade', t: 'range', l: 'Darken behind the text', min: 0, max: 90, unit: '%', when: (b) => b.show === 'card' && !!b.cardImage && b.cardOver },
+        { k: 'cardText', t: 'color', l: 'Text color', when: (b) => b.show === 'card' && !!b.cardImage && b.cardOver },
+        { k: 'cardAlign', t: 'select', l: 'Text alignment', opts: [['left', 'Left'], ['center', 'Center'], ['right', 'Right']], when: (b) => b.show === 'card' },
         { k: 'title', t: 'text', l: 'Card title (optional)', rich: true, when: (b) => b.show !== 'popup' },
         { k: 'intro', t: 'text', l: 'Line under the title (optional)', rich: true, when: (b) => b.show !== 'popup' },
         { k: 'openLabel', t: 'text', l: 'Card button', ph: 'See invites', when: (b) => b.show === 'card' },
@@ -296,7 +302,7 @@
           ],
           newItem: () => ({ label: 'Invite', value: 'Want to come to church with me this Sunday?', toast: '' }) },
       ],
-      defaults: () => ({ show: 'page', cardImage: '', openLabel: 'See invites', openIcon: '💌', sheetTitle: '', sheetIntro: 'Pick a message, then copy it or send it.', title: 'Invite a friend', intro: 'Pick a message, then copy it or send it.', btnLabel: 'Copy', send: true, sendLabel: 'Send', items: [
+      defaults: () => ({ show: 'page', cardImage: '', cardAspect: '16/9', cardOver: false, cardPos: 'bottom', cardShade: 55, cardText: '#ffffff', cardAlign: 'left', openLabel: 'See invites', openIcon: '💌', sheetTitle: '', sheetIntro: 'Pick a message, then copy it or send it.', title: 'Invite a friend', intro: 'Pick a message, then copy it or send it.', btnLabel: 'Copy', send: true, sendLabel: 'Send', items: [
         { label: 'Sunday invite', value: 'Hey! I’ve been going to Your Church and I think you’d love it. Want to come with me this Sunday? Services are at 9 and 10:45. yourchurch.org/visit', toast: 'Invite copied. Paste it in a text!' },
       ] }),
       summary: (b) => b.items.map((i) => i.label).join(' · '),
