@@ -302,7 +302,7 @@
           ],
           newItem: () => ({ label: 'Invite', value: 'Want to come to church with me this Sunday?', toast: '' }) },
       ],
-      defaults: () => ({ show: 'page', cardImage: '', cardAspect: '16/9', cardOver: false, cardPos: 'bottom', cardShade: 55, cardText: '#ffffff', cardAlign: 'left', openLabel: 'See invites', openIcon: '💌', sheetTitle: '', sheetIntro: 'Pick a message, then copy it or send it.', title: 'Invite a friend', intro: 'Pick a message, then copy it or send it.', btnLabel: 'Copy', send: true, sendLabel: 'Send', items: [
+      defaults: () => ({ show: 'page', cardImage: '', cardAspect: '16/9', cardOver: false, cardPos: 'middle', cardShade: 55, cardText: '#ffffff', cardAlign: 'left', openLabel: 'See invites', openIcon: '💌', sheetTitle: '', sheetIntro: 'Pick a message, then copy it or send it.', title: 'Invite a friend', intro: 'Pick a message, then copy it or send it.', btnLabel: 'Copy', send: true, sendLabel: 'Send', items: [
         { label: 'Sunday invite', value: 'Hey! I’ve been going to Your Church and I think you’d love it. Want to come with me this Sunday? Services are at 9 and 10:45. yourchurch.org/visit', toast: 'Invite copied. Paste it in a text!' },
       ] }),
       summary: (b) => b.items.map((i) => i.label).join(' · '),
