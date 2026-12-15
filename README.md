@@ -50,6 +50,17 @@ every Publish updates the live page.
   PNG (any size) or SVG, or copies the picture. Nothing is stored on the server; the look is remembered per church in
   the browser (localStorage `doorstep-qr-<church>`). Encoder: `portal/qrcode-lib.js` (qrcode-generator 1.4.4, MIT),
   drawing in `portal/qr.js`.
+- **Claude connector (MCP):** `/mcp` is a remote MCP server (Streamable HTTP, plain JSON replies; `server/mcp.js`)
+  so people can connect Claude (Settings → Connectors → Add custom connector → `https://doorstep.camdengoff.com/mcp`)
+  and have it list churches and pages, read and edit drafts, make pages, publish and read tap stats. Sign-in is a
+  small OAuth 2.1 server (`server/oauth.js`: `/.well-known/oauth-protected-resource`,
+  `/.well-known/oauth-authorization-server`, `/oauth/register|authorize|token|revoke`, PKCE S256, rotating refresh
+  tokens, hashes only in D1 `oauth_*`). Only Claude's callback (claude.ai/claude.com) and loopback addresses
+  (Claude Code) can register. The Allow screen needs the regular church sign-in, so apps get member roles only:
+  stats-only stays stats only, and admin powers, connect card answers, people and deleting never go through it.
+  Edits run through the editor's own `TD.normalize`, and publishing uses `TD.render` (`server/td.js`). People see
+  and disconnect apps under Account → Connected apps; password changes, sign out everywhere and turning an account
+  off disconnect them too. Help article: `help/articles/claude-connector.html`.
 - **Templates (admins):** 🧩 Templates in the portal's top bar lists the starting points churches see on
   + New page. Edit one in the editor (`/app/editor?tpl=<id>`, no publishing), rename it, add a description,
   hide or show it, reorder, duplicate, delete, or make a new one (blank, a copy, or any church page via

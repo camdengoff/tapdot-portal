@@ -174,6 +174,38 @@ const SCHEMA = [
     at INTEGER NOT NULL
   )`,
   'CREATE INDEX IF NOT EXISTS admin_fails_k ON admin_fails (k, at)',
+  // Connecting Claude (or another MCP app) to someone's account. See oauth.js and mcp.js.
+  // Apps register themselves (clients); a person's OK makes a grant ("connected app"), which
+  // holds that app's tokens. Codes and tokens are stored only as hashes.
+  `CREATE TABLE IF NOT EXISTS oauth_clients (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL DEFAULT '',
+    redirect_uris TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS oauth_grants (
+    id TEXT PRIMARY KEY,
+    client_id TEXT NOT NULL,
+    client_name TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    last_used INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS oauth_codes (
+    id TEXT PRIMARY KEY,
+    grant_id TEXT NOT NULL,
+    redirect_uri TEXT NOT NULL,
+    challenge TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS oauth_tokens (
+    id TEXT PRIMARY KEY,
+    grant_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+  )`,
+  'CREATE INDEX IF NOT EXISTS oauth_grants_email ON oauth_grants (email)',
+  'CREATE INDEX IF NOT EXISTS oauth_tokens_grant ON oauth_tokens (grant_id)',
   'CREATE INDEX IF NOT EXISTS admin_sessions_email ON admin_sessions (email)',
   'CREATE INDEX IF NOT EXISTS audit_at ON audit (at)',
   'CREATE INDEX IF NOT EXISTS audit_target ON audit (target, at)',

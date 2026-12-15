@@ -10,6 +10,14 @@
     if (!r.ok) throw new Error(out.error || 'Something went wrong. Please try again.');
     return out;
   }
+  // Coming from "Connect Claude" (/oauth/authorize): go back there after signing in. Google sign-in
+  // lands on /app/ first, which picks this up from sessionStorage (see portal.js).
+  const NEXT = /^\/oauth\/authorize\?[^#]*$/.test(hash.get('next') || '') ? hash.get('next') : '';
+  if (NEXT) { try { sessionStorage.setItem('doorstep-next', NEXT); } catch (e) { /* password sign-in still returns */ } }
+  const afterSignIn = () => {
+    try { sessionStorage.removeItem('doorstep-next'); } catch (e) { /* nothing stored */ }
+    location.replace(NEXT || '/app/');
+  };
   const busy = (form, on) => form.querySelectorAll('button, input').forEach((el) => { el.disabled = on; });
 
   async function showSignIn() {
@@ -24,7 +32,7 @@
     $('#signin').onsubmit = async (e) => {
       e.preventDefault();
       busy(e.target, true); msg('');
-      try { await post('/api/auth/login', { email: $('#email').value, password: $('#password').value }); location.replace('/app/'); }
+      try { await post('/api/auth/login', { email: $('#email').value, password: $('#password').value }); afterSignIn(); }
       catch (x) { msg(x.message); busy(e.target, false); }
     };
   }

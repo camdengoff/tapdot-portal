@@ -17,6 +17,7 @@ import * as shares from './shares.js';
 import * as admin from './admin.js';
 import * as adminauth from './adminauth.js';
 import { feedProxy } from './feed.js';
+import * as oauth from './oauth.js';
 
 const MAX_BODY = 20 * 1024 * 1024;
 
@@ -164,6 +165,10 @@ export async function handle({ request, env, waitUntil }) {
       }
       return json({ ok: true });
     }
+
+    // Account → Connected apps: Claude and other apps connected through the MCP connector (oauth.js).
+    if (route('GET', 2, 'me') && parts[1] === 'apps') return json({ apps: await oauth.listApps(d, user.email) });
+    if (route('DELETE', 3, 'me') && parts[1] === 'apps') { await oauth.disconnectApp(d, user.email, parts[2]); return json({ ok: true }); }
 
     // Photos and PDFs for the full-screen viewer (see files.js).
     if (route('POST', 2, 'files')) {

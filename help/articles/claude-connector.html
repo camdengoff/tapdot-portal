@@ -1,0 +1,47 @@
+<!--
+title: Let Claude edit your pages
+summary: Connect Claude to your DoorStep account so you can ask it, in plain words, to change, build and publish your pages.
+section: features
+order: 20
+-->
+<p>DoorStep has a connector for <b>Claude</b>, the AI assistant from Anthropic. Once it’s connected, you can ask Claude things like “add a button to the Easter page that opens our sign-up form” or “how many people tapped Give last month?”, and it does the work in your DoorStep account. Nothing goes live until you, or Claude at your request, publish.</p>
+
+<h2>What Claude can do</h2>
+<ul>
+<li>See your churches and pages, and read a page’s blocks, theme and pop-up menus</li>
+<li>Add, change, move and remove blocks, change colors and the page title</li>
+<li>Make a new page, blank or from a template</li>
+<li>Publish a page, so your website shows the new version</li>
+<li>Read your tap stats</li>
+</ul>
+<p>Claude can only do what <b>you</b> can do. If you have <b>Stats only</b> access to a church, Claude can only read that church’s stats. It can’t see connect card answers, add or remove people, delete pages, or use admin powers.</p>
+
+<h2 id="connect">Connect Claude</h2>
+<ol class="steps">
+<li><b>Open Claude’s connectors</b>In Claude (claude.ai, or the desktop or phone app), open <span class="ui">Settings</span> → <span class="ui">Connectors</span> and click <span class="ui">Add custom connector</span>. On a Team or Enterprise plan, an owner of your Claude organization may need to add it first.</li>
+<li><b>Add DoorStep</b>Name it <code>DoorStep</code> and paste this address: <code>https://doorstep.camdengoff.com/mcp</code>. Click <span class="ui">Add</span>.</li>
+<li><b>Sign in</b>Click <span class="ui">Connect</span>. A DoorStep window opens; sign in the way you usually do (password or Google).</li>
+<li><b>Allow it</b>DoorStep shows what Claude will be able to do and where it sends you back to (<b>claude.ai</b>). Click <span class="ui">Allow</span>.</li>
+<li><b>Use it in a chat</b>In a new chat, make sure DoorStep is turned on in the tools menu, then ask for what you want.</li>
+</ol>
+<div class="callout tip"><b>Using Claude Code?</b><p>Run <code>claude mcp add --transport http doorstep https://doorstep.camdengoff.com/mcp</code>, then type <code>/mcp</code> in Claude Code and pick DoorStep to sign in.</p></div>
+
+<h2>Things to ask</h2>
+<ul>
+<li>“On Grace Church’s Sunday page, change the service times to 9 and 10:45.”</li>
+<li>“Add a banner at the top of the Easter page that links to our Easter sign-up, then publish it.”</li>
+<li>“Make a new page called Christmas Eve from the Event sign-up template.”</li>
+<li>“Which buttons got the most taps on our tap tag page in the last 30 days?”</li>
+</ul>
+<p>Claude saves changes to the page’s draft, just like the editor does. Ask it to publish when you’re happy, or open the page in the editor to look first. A brand-new page still needs its <a href="/help/install-code">install code</a> pasted into your website once.</p>
+<div class="callout warn"><b>Editing at the same time</b><p>If you have a page open in the editor while Claude changes it, the editor tells you someone saved the page since you opened it (it shows your name with “via Claude”) and asks which version to keep.</p></div>
+
+<h2 id="disconnect">Disconnect Claude</h2>
+<p>In the DoorStep portal, click your name at the top → <b>Connected apps</b> → <span class="ui">Disconnect</span>. Claude can’t reach your account after that. Changing your password, or an admin signing you out everywhere or turning your account off, disconnects it too. You can also remove the connector in Claude’s settings.</p>
+
+<h2>Related guides</h2>
+<ul class="related">
+<li><a href="/help/publish">Publish your changes</a></li>
+<li><a href="/help/people-and-roles">People and roles</a></li>
+<li><a href="/help/tap-stats">Tap stats</a></li>
+</ul>

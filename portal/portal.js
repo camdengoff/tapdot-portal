@@ -142,6 +142,10 @@
   async function start() {
     if (SHARE !== null) return drawShared('30');
     try { me = await api('/me'); } catch (e) { return; }
+    // Signed in on the way to connecting Claude (see login.js): finish that first.
+    let next = '';
+    try { next = sessionStorage.getItem('doorstep-next') || ''; sessionStorage.removeItem('doorstep-next'); } catch (e) { /* no storage */ }
+    if (/^\/oauth\/authorize\?[^#]*$/.test(next)) { location.replace(next); return; }
     const acct = $('#acctBtn');
     acct.hidden = false;
     acct.textContent = me.name || me.email;
@@ -1778,9 +1782,25 @@ if(D.readyState==='complete')setTimeout(start,150);else W.addEventListener('load
         h('button', { class: 'ghost danger', onclick: act(async () => {
           await api('/auth/logout', { method: 'POST' }); location.replace('/app/login.html');
         }) }, 'Sign out')),
+      connectedApps(),
       h('div', { class: 'row end' }, h('button', { class: 'ghost', onclick: () => dlg.close() }, 'Close'))));
     dlg.onclose = null;
     dlg.showModal();
+  }
+  // Claude (and other apps) connected through DoorStep's MCP connector; see server/oauth.js.
+  function connectedApps() {
+    const box = h('div', { class: 'apps' }, h('p', { class: 'muted small' }, 'Loading…'));
+    const draw = (apps) => fill(box,
+      h('h3', null, 'Connected apps'),
+      apps.length ? null : h('p', { class: 'muted small' }, 'None. Connect Claude to have it edit and publish your pages for you. ', h('a', { href: '/help/claude-connector', target: '_blank', rel: 'noopener' }, 'How to connect Claude')),
+      ...apps.map((a) => h('div', { class: 'row between appRow' },
+        h('div', null, h('strong', null, a.name), h('div', { class: 'muted small' }, 'Connected ' + new Date(a.connectedAt).toLocaleDateString() + (a.lastUsed ? ' · last used ' + when(a.lastUsed) : ''))),
+        h('button', { class: 'ghost danger', onclick: act(async () => {
+          await api('/me/apps/' + encodeURIComponent(a.id), { method: 'DELETE' }); toast(a.name + ' disconnected'); load();
+        }) }, 'Disconnect'))));
+    const load = () => api('/me/apps').then((r) => draw(r.apps)).catch(() => fill(box));
+    load();
+    return box;
   }
 
   $('#dlg').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });

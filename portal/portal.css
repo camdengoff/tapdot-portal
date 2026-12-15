@@ -125,6 +125,11 @@ button, a, input, select { transition: background-color .1s, border-color .1s, c
 .row { display: flex; gap: 10px; align-items: center; }
 .row.wrap { flex-wrap: wrap; }
 .row.end { justify-content: flex-end; margin-top: 8px; }
+.row.between { justify-content: space-between; }
+/* Account → Connected apps (Claude etc.) */
+.apps { border-top: 1px solid var(--line); padding-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.apps h3 { margin: 0; font-size: 14px; }
+.appRow { gap: 12px; }
 
 .primary { background: var(--btn); border: 1px solid var(--btn); color: #fff; border-radius: 4px; padding: 8px 16px; min-height: 36px; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
 .primary:hover { background: var(--btn2); border-color: var(--btn2); }

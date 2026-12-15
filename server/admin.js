@@ -199,6 +199,7 @@ export async function route({ d, env, request, user, parts, url, json, body }) {
         await run(d, 'INSERT INTO account_info (email, disabled_at, disabled_by) VALUES (?, ?, ?) ON CONFLICT (email) DO UPDATE SET disabled_at = excluded.disabled_at, disabled_by = excluded.disabled_by', email, now(), user.email);
         await run(d, 'DELETE FROM sessions WHERE email = ?', email);
         await run(d, 'DELETE FROM links WHERE email = ?', email);
+        await auth.endAppAccess(d, email);
       } else {
         await run(d, 'UPDATE account_info SET disabled_at = NULL, disabled_by = NULL WHERE email = ?', email);
       }
@@ -224,6 +225,7 @@ export async function route({ d, env, request, user, parts, url, json, body }) {
         d.prepare('DELETE FROM links WHERE email = ?').bind(email),
         d.prepare('DELETE FROM login_fails WHERE email = ?').bind(email),
       ]);
+      await auth.endAppAccess(d, email);
       await log('person.email', to, 'was ' + email);
       return json({ ok: true, email: to });
     }
@@ -246,6 +248,7 @@ export async function route({ d, env, request, user, parts, url, json, body }) {
       d.prepare('DELETE FROM admin_setup_codes WHERE email = ?').bind(email),
       d.prepare('DELETE FROM users WHERE email = ?').bind(email),
     ]);
+    await auth.endAppAccess(d, email);
     await log('person.delete', email);
     return json({ ok: true });
   }
@@ -265,6 +268,7 @@ export async function route({ d, env, request, user, parts, url, json, body }) {
       if (email !== user.email) await guard(d, env, user, email, 'signed out');
       await run(d, 'DELETE FROM sessions WHERE email = ?', email);
       await run(d, 'DELETE FROM admin_sessions WHERE email = ?', email);
+      await auth.endAppAccess(d, email);
       await log('person.signout', email);
       return json({ ok: true });
     }
@@ -272,6 +276,7 @@ export async function route({ d, env, request, user, parts, url, json, body }) {
       await guard(d, env, user, email, 'changed');
       await run(d, 'UPDATE users SET pw_hash = NULL, pw_salt = NULL WHERE email = ?', email);
       await run(d, 'DELETE FROM sessions WHERE email = ?', email);
+      await auth.endAppAccess(d, email);
       await log('person.nopassword', email);
       return json({ ok: true });
     }

@@ -75,9 +75,11 @@ export function readCookie(request, name) {
   const m = new RegExp('(?:^|;\\s*)' + name + '=([^;]+)').exec(request.headers.get('Cookie') || '');
   return m ? m[1] : '';
 }
-export async function currentUser(d, env, request) {
+// `opts.member`: only the regular church sign-in counts, never an admin session (used by the
+// Allow screen for connected apps, see oauth.js, so an app never gets admin powers).
+export async function currentUser(d, env, request, opts) {
   // An admin session (from the admin sign-in) comes first; see adminauth.js.
-  const adminEmail = await adminSessionEmail(d, env, request);
+  const adminEmail = opts && opts.member ? null : await adminSessionEmail(d, env, request);
   if (adminEmail) {
     const u = await one(d, 'SELECT email, name, pw_hash, google_sub FROM users WHERE email = ?', adminEmail);
     if (u) return { email: u.email, name: u.name, hasPassword: !!u.pw_hash, hasGoogle: !!u.google_sub, admin: true, mainAdmin: isMainAdmin(env, u.email) };
@@ -181,6 +183,15 @@ export async function setPassword(d, email, password) {
   // Signing out everywhere else is the safe default after a password change.
   await run(d, 'DELETE FROM sessions WHERE email = ?', email);
   await run(d, 'DELETE FROM admin_sessions WHERE email = ?', email);
+  await endAppAccess(d, email);
+}
+// Disconnects every app (Claude etc.) connected to this account; see oauth.js.
+export async function endAppAccess(d, email) {
+  await d.batch([
+    d.prepare('DELETE FROM oauth_tokens WHERE grant_id IN (SELECT id FROM oauth_grants WHERE email = ?)').bind(email),
+    d.prepare('DELETE FROM oauth_codes WHERE grant_id IN (SELECT id FROM oauth_grants WHERE email = ?)').bind(email),
+    d.prepare('DELETE FROM oauth_grants WHERE email = ?').bind(email),
+  ]);
 }
 export async function verifyPassword(d, email, password) {
   const u = await one(d, 'SELECT pw_hash, pw_salt FROM users WHERE email = ?', email);
