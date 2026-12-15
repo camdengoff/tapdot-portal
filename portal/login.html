@@ -32,7 +32,7 @@
   <div class="card login">
     <div class="brand big"><span class="dot"></span>DoorStep</div>
 
-    <form id="signin" hidden>
+    <form id="signin" hidden onsubmit="return false">
       <h1>Sign in</h1>
       <a id="googleBtn" class="google" href="/api/auth/google" hidden>
         <svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
@@ -47,7 +47,7 @@
     </form>
 
     <!-- Admins, step 2: a code from the authenticator app (see login.js and server/adminauth.js). -->
-    <form id="step2" hidden>
+    <form id="step2" hidden onsubmit="return false">
       <h1>Enter your code</h1>
       <p class="muted small" id="s2for"></p>
       <label>6-digit code from your authenticator app<input id="code" class="codein" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required /></label>
@@ -58,7 +58,7 @@
     </form>
 
     <!-- First time: a setup code before the authenticator app can be added -->
-    <form id="needSetup" hidden>
+    <form id="needSetup" hidden onsubmit="return false">
       <h1>Set up two-step sign-in</h1>
       <p class="muted small">Admins sign in with a code from an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Authy…). To add it the first time, enter the one-time setup code a main admin gave you. Main admins can use the SETUP_KEY secret from Cloudflare, or sign in with Google instead.</p>
       <a id="setupGoogle" class="ghost wide center" href="/api/auth/google" hidden>Main admin? Sign in with Google instead (no setup code needed)</a>
@@ -68,7 +68,7 @@
     </form>
 
     <!-- Scan the QR code, then confirm with the first code -->
-    <form id="enroll" hidden>
+    <form id="enroll" hidden onsubmit="return false">
       <h1>Add DoorStep to your authenticator app</h1>
       <p class="muted small">Scan this with the app, or <a id="otpLink" href="#">open it in the app</a> on this phone, or type the key by hand.</p>
       <div class="qr" id="qr" aria-label="QR code for your authenticator app"></div>
@@ -88,7 +88,7 @@
     </div>
 
     <!-- Main admin password with SETUP_KEY -->
-    <form id="pwForm" hidden>
+    <form id="pwForm" hidden onsubmit="return false">
       <h1>Set a main admin password</h1>
       <p class="muted small">Uses the SETUP_KEY secret from Cloudflare, for a main admin (ADMIN_EMAILS) with no password yet. Delete the secret when you’re done.</p>
       <label>Admin email<input id="pwEmail" type="email" autocomplete="username" required /></label>
@@ -98,7 +98,7 @@
       <a href="login.html" class="muted small center">Back</a>
     </form>
 
-    <form id="setpw" hidden>
+    <form id="setpw" hidden onsubmit="return false">
       <h1>Set your password</h1>
       <p class="muted" id="setFor"></p>
       <label>Your name<input id="setName" type="text" autocomplete="name" maxlength="80" /></label>

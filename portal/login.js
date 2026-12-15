@@ -3,9 +3,13 @@
    also in a church can skip the code and just sign in to their churches. */
 (function () {
   const $ = (s) => document.querySelector(s);
+  // Settings arrive after # (password links, Google) or ? (connecting Claude: some in-app browsers drop #).
   const hash = new URLSearchParams(location.hash.slice(1));
-  history.replaceState(null, '', location.pathname); // keep sign-in tokens out of browser history
+  new URLSearchParams(location.search).forEach((v, k) => { if (!hash.has(k)) hash.set(k, v); });
+  history.replaceState(null, '', location.pathname); // keep sign-in tokens out of browser history (both # and ?)
   const msg = (text, good) => { const m = $('#msg'); m.textContent = text || ''; m.hidden = !text; m.classList.toggle('good', !!good); };
+  // If something breaks on this page, show it (a screenshot of it helps fix it).
+  window.addEventListener('error', (e) => { msg('Something went wrong on this page: ' + (e.message || 'unknown error')); });
   const FORMS = ['#signin', '#setpw', '#step2', '#needSetup', '#enroll', '#recovery', '#pwForm'];
   const show = (id) => { FORMS.forEach((s) => { $(s).hidden = s !== id; }); const f = $(id).querySelector('input'); if (f) f.focus(); };
   const busy = (form, on) => form.querySelectorAll('button, input').forEach((el) => { el.disabled = on; });
@@ -33,9 +37,32 @@
   const C = () => (NEXT ? { connect: NEXT } : {});
 
   // ── Step 1: password or Google ───────────────────────────────────────
+  // The sign-in form works from the first moment (no waiting for the settings below), so a quick
+  // Enter or a password manager's auto-submit never reloads the page instead of signing in.
+  submit($('#signin'), async () => {
+    const email = $('#email').value.trim();
+    const r = await post('/api/auth/login', Object.assign({ email, password: $('#password').value }, C()));
+    $('#password').value = '';
+    if (r.admin) return adminStep(r, email, 'password');
+    go(false, r);
+  });
   async function showSignIn() {
     show('#signin');
     if (hash.get('error')) msg(hash.get('error'));
+    // Sent back here from connecting Claude: say why (the code helps when reporting it).
+    const WHY = {
+      'no-cookie': 'Signed in, but this browser didn’t keep the sign-in.',
+      'cookie-not-accepted': 'Signed in, but the sign-in this browser sent back wasn’t accepted.',
+      'pass-used-or-unknown': 'The sign-in pass was already used or not found.',
+      'pass-expired': 'The sign-in pass expired. Please sign in again.',
+      'pass-other-request': 'The sign-in pass was for a different connection attempt.',
+      'pass-garbled': 'The sign-in pass got cut off on the way.',
+      'not-admin-now': 'Your admin access couldn’t be confirmed.',
+      'no-church-access': 'This account isn’t in a church yet. Sign in as an admin with your code.',
+    };
+    const why = hash.get('why');
+    if (why) msg((WHY[why] || 'Connecting didn’t finish.') + ' (code: ' + why + ')');
+    $('#email').focus();
     try {
       const cfg = await (await fetch('/api/admin-auth/config')).json();
       $('#googleBtn').hidden = !cfg.google;
@@ -43,14 +70,6 @@
       $('#setupGoogle').hidden = !cfg.google;
       $('#pwLink').hidden = !cfg.setupKey;
     } catch (e) { /* Google stays hidden */ }
-    $('#email').focus();
-    submit($('#signin'), async () => {
-      const email = $('#email').value.trim();
-      const r = await post('/api/auth/login', Object.assign({ email, password: $('#password').value }, C()));
-      $('#password').value = '';
-      if (r.admin) return adminStep(r, email, 'password');
-      go(false, r);
-    });
   }
 
   // ── Admins: step 2 (or adding the authenticator the first time) ──────

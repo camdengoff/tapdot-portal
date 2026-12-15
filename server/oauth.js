@@ -194,7 +194,7 @@ async function readAuthorize(d, origin, q) {
 const FIELDS = ['response_type', 'client_id', 'redirect_uri', 'code_challenge', 'code_challenge_method', 'state', 'scope', 'resource'];
 
 // The sign-in page, coming back here afterwards (login.js picks up #next). Admins sign in there too.
-const adminSignIn = (url) => '/app/login.html#next=' + encodeURIComponent(url.pathname + url.search);
+const adminSignIn = (url) => '/app/login?next=' + encodeURIComponent(url.pathname + url.search);
 // The admin session cookie is SameSite=Strict, so it isn't sent when Claude opens this page from
 // claude.ai. This page reloads itself once (a same-site navigation) so the cookie comes along.
 const bounce = (url) => new Response(`<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${esc(url.pathname + url.search)}"><title>DoorStep</title><p style="font-family:system-ui;margin:40px">Opening DoorStep…</p>`, { headers: PAGE_HEADERS });
@@ -206,13 +206,20 @@ async function authorizeGet(d, env, request) {
   const r = await readAuthorize(d, url.origin, q);
   if (r.fail) return r.fail;
   const pass = url.searchParams.get('ticket') || '';
-  const tk = pass ? await readTicket(d, env, pass, false, q) : null;
-  if (!tk && request.headers.get('Sec-Fetch-Site') === 'cross-site') return bounce(url);
+  const got = pass ? await readTicket(d, env, pass, false, q) : null;
+  const tk = got && got.email && !got.why ? got : null;
+  const site = request.headers.get('Sec-Fetch-Site') || '';
+  if (!tk && !pass && site === 'cross-site') return bounce(url);
   const adminEmail = tk ? (tk.admin ? tk.email : null) : await auth.adminSessionEmail(d, env, request);
   const user = tk ? (tk.admin ? null : { email: tk.email }) : adminEmail ? null : await auth.currentUser(d, env, request, { member: true });
   if (!adminEmail && !user) {
     // Sign in to the portal first, then come back here (login.js and portal.js pick up #next).
-    return new Response(null, { status: 302, headers: Object.assign({ Location: '/app/login.html#next=' + encodeURIComponent(url.pathname + url.search) }, noStore) });
+    // Coming back here after signing in and still not known: say why on the sign-in page, and log it.
+    const cookies = request.headers.get('Cookie') || '';
+    const why = got && got.why ? got.why : site === 'same-origin' ? (/td_(session|admin)=/.test(cookies) ? 'cookie-not-accepted' : 'no-cookie') : '';
+    if (why) await auth.log(d, (got && got.email) || '', 'app.connect.fail', (got && got.email) || '', why + ' · ' + (site || 'no fetch-site') + ' · ' + String(request.headers.get('User-Agent') || '').slice(0, 120));
+    const back = new URLSearchParams({ q: url.pathname + url.search.replace(/&ticket=[0-9a-f]*/, '') });
+    return new Response(null, { status: 302, headers: Object.assign({ Location: '/app/login?next=' + encodeURIComponent(back.get('q')) + (why ? '&why=' + why : '') }, noStore) });
   }
   const email = adminEmail || user.email;
   const hidden = FIELDS.map((k) => `<input type="hidden" name="${k}" value="${esc(q[k])}">`).join('') + (tk ? `<input type="hidden" name="ticket" value="${esc(pass)}">` : '');
@@ -406,14 +413,17 @@ export async function makeTicket(d, email, admin, next) {
   await run(d, 'INSERT INTO oauth_tickets (id, email, admin, bind, expires_at) VALUES (?, ?, ?, ?, ?)', await auth.sha256(t), normEmail(email), admin ? 1 : 0, await bindOf(q.get('client_id'), q.get('code_challenge')), Date.now() + 10 * 60000);
   return t;
 }
+// The pass's owner, or { why } saying what was wrong with it (shown on the sign-in page and logged).
 async function readTicket(d, env, t, use, q) {
-  if (!/^[0-9a-f]{64}$/.test(t || '')) return null;
+  if (!/^[0-9a-f]{64}$/.test(t || '')) return { why: 'pass-garbled' };
   const id = await auth.sha256(t);
   const r = await one(d, 'SELECT email, admin, bind, expires_at FROM oauth_tickets WHERE id = ?', id);
-  if (!r || r.expires_at < Date.now() || !auth.sameString(r.bind, await bindOf(q.client_id, q.code_challenge))) return null;
+  if (!r) return { why: 'pass-used-or-unknown' };
+  if (r.expires_at < Date.now()) return { why: 'pass-expired' };
+  if (!auth.sameString(r.bind, await bindOf(q.client_id, q.code_challenge))) return { why: 'pass-other-request' };
   if (use) await run(d, 'DELETE FROM oauth_tickets WHERE id = ?', id);
   const ok = r.admin ? await auth.adminStillOk(d, env, r.email) : await auth.mayUsePortal(d, env, r.email);
-  return ok ? { email: r.email, admin: !!r.admin } : null;
+  return ok ? { email: r.email, admin: !!r.admin } : { why: r.admin ? 'not-admin-now' : 'no-church-access', email: r.email };
 }
 
 // ── For the MCP endpoint: who does this access token belong to? ────────
