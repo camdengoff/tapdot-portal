@@ -1423,7 +1423,7 @@ if(D.readyState==='complete')setTimeout(start,150);else W.addEventListener('load
     if (s < 86400 * 30) return Math.round(s / 86400) + ' d ago';
     return new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
   };
-  const howName = { password: 'password', google: 'Google', link: 'a password link', setup: 'the setup key', admin: 'the admin sign-in' };
+  const howName = { password: 'password', google: 'Google', link: 'a password link', setup: 'the setup key', admin: 'admin sign-in (with code)' };
   const methods = (p) => [p.hasPassword ? 'Password' : null, p.hasGoogle ? 'Google' : null].filter(Boolean).join(' + ');
   const personPills = (p) => [
     p.admin === 'main' ? h('span', { class: 'pill ok', title: 'Set in ADMIN_EMAILS' }, 'Main admin') : p.admin ? h('span', { class: 'pill ok' }, 'Admin') : null,
@@ -1447,7 +1447,7 @@ if(D.readyState==='complete')setTimeout(start,150);else W.addEventListener('load
     dlg.onclose = null;
     if (!dlg.open) dlg.showModal();
   }
-  const SETUP_NOTE = 'They need this once, with their password or Google, to add DoorStep to an authenticator app on the admin sign-in page. It works for 24 hours. Send it separately from any password link, and send them the admin sign-in address yourself (it isn’t linked anywhere).';
+  const SETUP_NOTE = 'They need this once, after signing in with their password or Google on the regular sign-in page, to add DoorStep to an authenticator app. It works for 24 hours. Send it separately from any password link.';
 
   async function drawAdmin(rest) {
     const main = $('#main');

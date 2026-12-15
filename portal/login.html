@@ -43,8 +43,60 @@
       <label>Password<input id="password" type="password" autocomplete="current-password" required /></label>
       <button class="primary wide" type="submit">Sign in</button>
       <p class="muted small">Forgot your password, or don’t have one yet? Ask whoever manages your church’s pages to send you a password link. <a href="/help/sign-in" target="_blank" rel="noopener">More help signing in</a></p>
+      <a id="pwLink" href="#password" class="muted small center" hidden>Set a main admin password with the setup key</a>
     </form>
 
+    <!-- Admins, step 2: a code from the authenticator app (see login.js and server/adminauth.js). -->
+    <form id="step2" hidden>
+      <h1>Enter your code</h1>
+      <p class="muted small" id="s2for"></p>
+      <label>6-digit code from your authenticator app<input id="code" class="codein" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required /></label>
+      <button class="primary wide" type="submit">Sign in</button>
+      <button class="ghost wide" type="button" id="memberOnly" hidden>Skip, just sign in to my churches</button>
+      <p class="muted small">Lost your phone? Type one of your recovery codes (like <span class="mono">abcde-fghij</span>) instead. Each works once.</p>
+      <a href="login.html" class="muted small center">Start over</a>
+    </form>
+
+    <!-- First time: a setup code before the authenticator app can be added -->
+    <form id="needSetup" hidden>
+      <h1>Set up two-step sign-in</h1>
+      <p class="muted small">Admins sign in with a code from an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Authy…). To add it the first time, enter the one-time setup code a main admin gave you. Main admins can use the SETUP_KEY secret from Cloudflare, or sign in with Google instead.</p>
+      <a id="setupGoogle" class="ghost wide center" href="/api/auth/google" hidden>Main admin? Sign in with Google instead (no setup code needed)</a>
+      <label>Setup code<input id="setupCode" type="password" autocomplete="off" required /></label>
+      <button class="primary wide" type="submit">Continue</button>
+      <a href="login.html" class="muted small center">Start over</a>
+    </form>
+
+    <!-- Scan the QR code, then confirm with the first code -->
+    <form id="enroll" hidden>
+      <h1>Add DoorStep to your authenticator app</h1>
+      <p class="muted small">Scan this with the app, or <a id="otpLink" href="#">open it in the app</a> on this phone, or type the key by hand.</p>
+      <div class="qr" id="qr" aria-label="QR code for your authenticator app"></div>
+      <p class="mono key" id="secret"></p>
+      <label>Then type the 6-digit code it shows<input id="code2" class="codein" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required /></label>
+      <button class="primary wide" type="submit">Turn on and sign in</button>
+    </form>
+
+    <!-- Recovery codes, shown once -->
+    <div id="recovery" class="stack" hidden>
+      <h1>Save your recovery codes</h1>
+      <p class="muted small">If you lose your phone, each of these signs you in once instead of a code. They won’t be shown again. Keep them somewhere safe, like a password manager.</p>
+      <ol class="codes mono" id="codes"></ol>
+      <div class="row wrap"><button class="ghost" type="button" id="copyCodes">Copy</button><button class="ghost" type="button" id="dlCodes">Download</button></div>
+      <label class="check"><input type="checkbox" id="saved" /><span>I saved my recovery codes</span></label>
+      <button class="primary wide" type="button" id="toAdmin" disabled>Continue</button>
+    </div>
+
+    <!-- Main admin password with SETUP_KEY -->
+    <form id="pwForm" hidden>
+      <h1>Set a main admin password</h1>
+      <p class="muted small">Uses the SETUP_KEY secret from Cloudflare, for a main admin (ADMIN_EMAILS) with no password yet. Delete the secret when you’re done.</p>
+      <label>Admin email<input id="pwEmail" type="email" autocomplete="username" required /></label>
+      <label>Setup key<input id="pwKey" type="password" autocomplete="off" required /></label>
+      <label>New password<input id="pwNew" type="password" autocomplete="new-password" minlength="10" required /></label>
+      <button class="primary wide" type="submit">Save password</button>
+      <a href="login.html" class="muted small center">Back</a>
+    </form>
 
     <form id="setpw" hidden>
       <h1>Set your password</h1>
@@ -58,6 +110,7 @@
 
     <p id="msg" class="msg" role="alert" hidden></p>
   </div>
+  <script src="qrcode-lib.js"></script>
   <script src="login.js"></script>
 </body>
 </html>

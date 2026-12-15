@@ -1,8 +1,10 @@
-// Admin sign-in: a separate page (/admin/, linked from nowhere) and a separate, short-lived session.
+// Admin sign-in: the same sign-in page as everyone (/app/login.html, since 2026-12-15; the old /admin/
+// address redirects there) with a separate, short-lived admin session.
 //
-// The regular sign-in never gives admin powers (see auth.js). Signing in as an admin takes two steps:
-//   1. password or Google, then
+// Signing in as an admin takes two steps:
+//   1. password or Google on the sign-in page (api.js / auth.js hand admins over to step 2), then
 //   2. a 6-digit code from an authenticator app (or a one-time recovery code).
+// An admin who is also in a church can skip step 2 and get a regular church session ('member').
 // Codes can't be reused, and failed tries are limited per email and per IP address, so guessing
 // passwords or codes gets nowhere. Every failed try shows on the Admin screen's Activity tab.
 //
@@ -14,13 +16,14 @@
 //   - a one-time setup code a main admin made for that admin on the Admin screen (24 hours).
 //
 // Routes (signed out, under /api/admin-auth/):
-//   POST start     {email, password}          → {challenge, enrolled}
+//   POST start     {email, password}          → {challenge, enrolled}   (the sign-in page uses /api/auth/login)
 //   POST verify    {challenge, code}          → admin session cookie
+//   POST member    {challenge}                → a regular church session instead (admins who are in a church)
 //   POST enroll    {challenge, setupCode?}    → {secret, uri} (a new authenticator secret)
 //   POST confirm   {challenge, code}          → admin session cookie + {recovery: [...]}
 //   POST password  {email, key, password}     set a main admin's password with SETUP_KEY
 //   POST logout                                end the admin session
-//   GET  google                                Google, then back to /admin/#c=<challenge>
+//   GET  google                                Google, then back to /app/login.html#c=<challenge>
 import { HttpError, one, run, normEmail } from './db.js';
 import * as auth from './auth.js';
 
@@ -149,26 +152,30 @@ export async function checkCode(d, email, codeIn) {
   return false;
 }
 
-// After Google on the admin sign-in page (called from auth.googleCallback).
-// Step 1 done on the regular sign-in page while connecting Claude (api.js checked the password):
-// the same limits and checks as 'start' below, then on to step 2 at /admin/ (see oauth.js).
+// Step 1 done with a password on the sign-in page (auth.passwordLogin checked it): the same limits and
+// checks as 'start' below, then step 2 on the same page. `member`: may skip to a church session.
 export async function startFromPortal(d, env, request, email) {
   await checkLimits(d, request, email);
   if (!(await eligible(d, env, email))) return null;
   const enrolled = !!(await one(d, 'SELECT 1 FROM admin_2fa WHERE email = ?', email));
-  return { challenge: await newChallenge(d, email, 'password'), enrolled };
+  return { admin: true, email, challenge: await newChallenge(d, email, 'password'), enrolled, member: await auth.mayUsePortal(d, env, email) };
 }
+// A wrong password for an admin's email counts toward the admin limits and shows on the Activity tab.
+export const passwordFailed = (d, request, email) => fail(d, request, email, 'password');
+
+// After Google on the sign-in page, for an admin (called from auth.googleCallback).
 
 export function googleDone(d, env) {
   return async (request, email, sameGoogle) => {
-    const to = (frag) => new Response(null, { status: 302, headers: { Location: '/admin/#' + frag, 'Cache-Control': 'no-store' } });
+    const to = (frag) => new Response(null, { status: 302, headers: { Location: '/app/login.html#' + frag, 'Cache-Control': 'no-store' } });
     try { await checkLimits(d, request, email); } catch (e) { return to('error=' + encodeURIComponent(SLOW)); }
     if (!sameGoogle || !(await eligible(d, env, email))) {
       await fail(d, request, email, 'google');
       return to('error=' + encodeURIComponent('That Google account can’t sign in here.'));
     }
     const enrolled = !!(await one(d, 'SELECT 1 FROM admin_2fa WHERE email = ?', email));
-    return to('c=' + (await newChallenge(d, email, 'google')) + '&enrolled=' + (enrolled ? 1 : 0) + '&email=' + encodeURIComponent(email));
+    const member = await auth.mayUsePortal(d, env, email);
+    return to('c=' + (await newChallenge(d, email, 'google')) + '&enrolled=' + (enrolled ? 1 : 0) + '&member=' + (member ? 1 : 0) + '&email=' + encodeURIComponent(email));
   };
 }
 
@@ -202,6 +209,14 @@ export async function route({ d, env, request, parts, json, body }) {
     }
     await done(d, c);
     return json({ ok: true }, 200, { 'Set-Cookie': await auth.startAdminSession(d, c.email, c.via) });
+  }
+
+  // An admin who is also in a church, choosing a regular church session over step 2.
+  if (what === 'member') {
+    const c = await readChallenge(d, b.challenge);
+    if (!(await auth.mayUsePortal(d, env, c.email))) throw new HttpError(403, 'You’re not in a church yet, so sign in with your code.');
+    await done(d, c);
+    return json({ ok: true }, 200, { 'Set-Cookie': await auth.startSession(d, c.email, c.via) });
   }
 
   if (what === 'enroll') {

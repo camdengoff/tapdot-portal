@@ -24,14 +24,14 @@ every Publish updates the live page.
   more admins on the Admin screen (D1 `admins`), who can do everything except manage admins or change
   another admin's account. In a church, owners add and remove people; editors create, edit and publish
   pages; Stats only members see tap stats.
-- **Admin sign-in (separate):** admin powers come only from the admin sign-in page at `/admin/` (not
-  linked from anywhere; `server/adminauth.js`). The regular sign-in never makes anyone an admin. Step 1 is
-  a password or Google; step 2 is a 6-digit code from an authenticator app (or a one-time recovery code).
-  Codes can't be reused; failed tries are limited (5 per email per 30 minutes, 10 per IP address per
-  hour) and listed on the Activity tab; admin sessions (cookie `td_admin`, SameSite=Strict) end after 30
-  idle minutes or 8 hours. Adding the authenticator the first time needs Google (main admins), the
-  `SETUP_KEY` secret (main admins), or a one-time setup code a main admin makes for that admin. Making or
-  removing admins and resetting someone's authenticator also need a fresh code.
+- **Admin sign-in:** admins sign in on the same page as everyone (`/app/login.html`; the old `/admin/` address
+  redirects there). After an admin's password or Google, the page asks for a 6-digit code from an authenticator app
+  (or a one-time recovery code) before admin powers start (`server/adminauth.js`); an admin who is also in a church
+  can skip the code and just sign in to their churches. Codes can't be reused; failed tries are limited (5 per email
+  per 30 minutes, 10 per IP address per hour) and listed on the Activity tab; admin sessions (cookie `td_admin`,
+  SameSite=Strict) end after 30 idle minutes or 8 hours. Adding the authenticator the first time needs Google (main
+  admins), the `SETUP_KEY` secret (main admins), or a one-time setup code a main admin makes for that admin. Making
+  or removing admins and resetting someone's authenticator also need a fresh code.
 - **Admin screen (admins):** 🛡 Admin in the portal's top bar (`/app/#admin`, API in `server/admin.js`).
   People: every account with its churches, roles, sign-in methods and last sign-in; search and filter;
   add a person (to a church and/or as admin, with a password link); per person: password link (reset),
@@ -57,7 +57,7 @@ every Publish updates the live page.
   `/.well-known/oauth-authorization-server`, `/oauth/register|authorize|token|revoke`, PKCE S256, rotating refresh
   tokens, hashes only in D1 `oauth_*`). Only Claude's callback (claude.ai/claude.com) and loopback addresses
   (Claude Code) can register. The Allow screen needs the regular church sign-in, so apps get member roles only:
-  stats-only stays stats only. An admin can connect from an admin session instead (the regular sign-in hands off to the authenticator step at `/admin/` when connecting): that connection reaches every church's pages (D1 `oauth_admin_grants`, 14-day refresh, re-checked on every call), but the Admin screen, connect card answers, people and deleting never go through it.
+  stats-only stays stats only. An admin who signs in with their authenticator code on the way connects with admin access: that connection reaches every church's pages (D1 `oauth_admin_grants`, 14-day refresh, re-checked on every call), but the Admin screen, connect card answers, people and deleting never go through it.
   Edits run through the editor's own `TD.normalize`, and publishing uses `TD.render` (`server/td.js`). People see
   and disconnect apps under Account → Connected apps; password changes, sign out everywhere and turning an account
   off disconnect them too. Help article: `help/articles/claude-connector.html`.
@@ -103,7 +103,7 @@ every Publish updates the live page.
 5. Pages project → Settings → Variables and secrets (Production):
    - `ADMIN_EMAILS`: your email (comma-separate several).
    - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (secrets): from Google, below.
-   - `SETUP_KEY` (secret, optional): on the admin sign-in page, lets a main admin set a password and add
+   - `SETUP_KEY` (secret, optional): on the sign-in page, lets a main admin set a password and add
      their authenticator app (or replace a lost one). Delete it once you're set up.
 6. Pages project → Custom domains: add `doorstep.camdengoff.com`.
 7. Deployments → Retry the latest deployment so the settings take effect, then open

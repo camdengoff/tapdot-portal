@@ -164,7 +164,9 @@ async function ensureUser(d, email) {
 // ── Passwords ──────────────────────────────────────────────────────────
 const MAX_FAILS = 10;
 const FAIL_WINDOW = 15 * 60 * 1000;
-export async function passwordLogin(d, env, emailIn, password) {
+// `admin` (from api.js): { start(email) → step 2 info or null, failed(email) }. An admin's right
+// password goes on to the authenticator code instead of a session (adminauth.js).
+export async function passwordLogin(d, env, emailIn, password, admin) {
   const email = normEmail(emailIn);
   const wrong = new HttpError(401, 'That email and password don’t match.');
   if (!email || typeof password !== 'string' || !password) throw wrong;
@@ -174,6 +176,14 @@ export async function passwordLogin(d, env, emailIn, password) {
   const u = await one(d, 'SELECT email, pw_hash, pw_salt FROM users WHERE email = ?', email);
   const ok = u && u.pw_hash && sameString((await hashPassword(password, u.pw_salt)).hash, u.pw_hash);
   if (ok && !isMainAdmin(env, email) && (await isDisabled(d, email))) throw new HttpError(403, OFF);
+  if (admin && (await isAdmin(d, env, email))) {
+    if (ok) {
+      const step2 = await admin.start(email);
+      if (step2) { await run(d, 'DELETE FROM login_fails WHERE email = ?', email); return step2; }
+    } else {
+      await admin.failed(email);
+    }
+  }
   if (!ok || !(await mayUsePortal(d, env, email))) {
     await run(d, 'INSERT INTO login_fails (email, at) VALUES (?, ?)', email, Date.now());
     if (u && !u.pw_hash) throw new HttpError(401, 'This account has no password yet. Use Sign in with Google, or ask for a password link.');
@@ -254,7 +264,7 @@ export function googleStart(env, request, admin) {
 export async function googleCallback(d, env, request, onAdmin) {
   const url = new URL(request.url);
   const back = (msg) => new Response(null, { status: 302, headers: {
-    Location: ((url.searchParams.get('state') || '')[0] === 'a' ? '/admin/#error=' : '/app/login.html#error=') + encodeURIComponent(msg),
+    Location: '/app/login.html#error=' + encodeURIComponent(msg),
     'Set-Cookie': 'td_gstate=; Path=/api/auth/google; Max-Age=0',
   } });
   if (!googleEnabled(env)) return back('Google sign-in is not set up.');
@@ -279,7 +289,8 @@ export async function googleCallback(d, env, request, onAdmin) {
   if (claims.aud !== env.GOOGLE_CLIENT_ID || !/^(https:\/\/)?accounts\.google\.com$/.test(claims.iss) || claims.exp * 1000 < Date.now()) return back('Google sign-in failed. Please try again.');
   if (!claims.email || claims.email_verified !== true) return back('Your Google account’s email is not verified.');
   const email = normEmail(claims.email);
-  if (state[0] === 'a') {
+  // Admins (from any Google button) go on to the authenticator code.
+  if (state[0] === 'a' || (await isAdmin(d, env, email))) {
     const u = await one(d, 'SELECT google_sub FROM users WHERE email = ?', email);
     const sameGoogle = !(u && u.google_sub && u.google_sub !== claims.sub);
     const res = await onAdmin(request, email, sameGoogle);

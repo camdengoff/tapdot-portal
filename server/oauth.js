@@ -193,8 +193,8 @@ async function readAuthorize(d, origin, q) {
 
 const FIELDS = ['response_type', 'client_id', 'redirect_uri', 'code_challenge', 'code_challenge_method', 'state', 'scope', 'resource'];
 
-// The admin sign-in page, coming back here afterwards (admin-login.js picks up #next).
-const adminSignIn = (url) => '/admin/#next=' + encodeURIComponent(url.pathname + url.search);
+// The sign-in page, coming back here afterwards (login.js picks up #next). Admins sign in there too.
+const adminSignIn = (url) => '/app/login.html#next=' + encodeURIComponent(url.pathname + url.search);
 // The admin session cookie is SameSite=Strict, so it isn't sent when Claude opens this page from
 // claude.ai. This page reloads itself once (a same-site navigation) so the cookie comes along.
 const bounce = (url) => new Response(`<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${esc(url.pathname + url.search)}"><title>DoorStep</title><p style="font-family:system-ui;margin:40px">Opening DoorStep…</p>`, { headers: PAGE_HEADERS });

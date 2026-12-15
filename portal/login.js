@@ -1,69 +1,109 @@
-/* DoorStep portal sign-in: email + password, Google, and one-time "set your password" links. */
+/* DoorStep sign-in, for everyone: email + password, Google, one-time "set your password" links, and for
+   admins a second step with a code from an authenticator app (server/adminauth.js). Admins who are
+   also in a church can skip the code and just sign in to their churches. */
 (function () {
   const $ = (s) => document.querySelector(s);
   const hash = new URLSearchParams(location.hash.slice(1));
+  history.replaceState(null, '', location.pathname); // keep sign-in tokens out of browser history
   const msg = (text, good) => { const m = $('#msg'); m.textContent = text || ''; m.hidden = !text; m.classList.toggle('good', !!good); };
-
-  async function post(url, data) {
-    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data), credentials: 'same-origin' });
-    const out = await r.json().catch(() => ({}));
-    if (!r.ok) throw Object.assign(new Error(out.error || 'Something went wrong. Please try again.'), { admin: !!out.admin, out });
-    return out;
-  }
-  // Coming from "Connect Claude" (/oauth/authorize): go back there after signing in. Google sign-in
-  // lands on /app/ first, which picks this up from sessionStorage (see portal.js).
-  const NEXT = /^\/oauth\/authorize\?[^#]*$/.test(hash.get('next') || '') ? hash.get('next') : '';
-  if (NEXT) { try { sessionStorage.setItem('doorstep-next', NEXT); } catch (e) { /* password sign-in still returns */ } }
-  const adminNext = () => '/admin/#next=' + encodeURIComponent(NEXT);
-  if (NEXT) {
-    // Admins can connect with admin access (every church) through their admin sign-in.
-    const a = document.createElement('p');
-    a.className = 'muted small adminConnect';
-    a.innerHTML = 'Connecting Claude as a DoorStep admin? <a href="#">Sign in with your authenticator</a>';
-    a.querySelector('a').onclick = (e) => { e.preventDefault(); location.replace(adminNext()); };
-    const f = document.querySelector('#signin');
-    if (f) f.appendChild(a);
-  }
-  const afterSignIn = () => {
-    try { sessionStorage.removeItem('doorstep-next'); } catch (e) { /* nothing stored */ }
-    location.replace(NEXT || '/app/');
-  };
+  const FORMS = ['#signin', '#setpw', '#step2', '#needSetup', '#enroll', '#recovery', '#pwForm'];
+  const show = (id) => { FORMS.forEach((s) => { $(s).hidden = s !== id; }); const f = $(id).querySelector('input'); if (f) f.focus(); };
   const busy = (form, on) => form.querySelectorAll('button, input').forEach((el) => { el.disabled = on; });
 
+  async function post(url, data) {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data || {}), credentials: 'same-origin' });
+    const out = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(out.error || 'Something went wrong. Please try again.');
+    return out;
+  }
+  const submit = (form, fn) => { form.onsubmit = async (e) => { e.preventDefault(); busy(form, true); msg(''); try { await fn(); } catch (x) { msg(x.message); if (/timed out/.test(x.message)) setTimeout(() => location.replace('login.html'), 2500); } busy(form, false); }; };
+  const digits = (el) => el.addEventListener('input', () => { if (/^\d[\d\s]*$/.test(el.value)) el.value = el.value.replace(/\D/g, '').slice(0, 6); });
+
+  // Coming from "Connect Claude" (/oauth/authorize): go back there after signing in. Kept in
+  // sessionStorage so it survives the trip through Google (portal.js picks it up on /app/ too).
+  let NEXT = hash.get('next') || '';
+  try { if (NEXT) sessionStorage.setItem('doorstep-next', NEXT); else NEXT = sessionStorage.getItem('doorstep-next') || ''; } catch (e) { /* this visit only */ }
+  if (!/^\/oauth\/authorize\?[^#]*$/.test(NEXT)) NEXT = '';
+  const go = (admin) => {
+    try { sessionStorage.removeItem('doorstep-next'); } catch (e) { /* nothing stored */ }
+    location.replace(NEXT || (admin ? '/app/#admin' : '/app/'));
+  };
+
+  // ── Step 1: password or Google ───────────────────────────────────────
   async function showSignIn() {
-    $('#signin').hidden = false;
+    show('#signin');
     if (hash.get('error')) msg(hash.get('error'));
     try {
-      const cfg = await (await fetch('/api/config')).json();
+      const cfg = await (await fetch('/api/admin-auth/config')).json();
       $('#googleBtn').hidden = !cfg.google;
       $('#orLine').hidden = !cfg.google;
+      $('#setupGoogle').hidden = !cfg.google;
+      $('#pwLink').hidden = !cfg.setupKey;
     } catch (e) { /* Google stays hidden */ }
     $('#email').focus();
-    $('#signin').onsubmit = async (e) => {
-      e.preventDefault();
-      busy(e.target, true); msg('');
-      try { await post('/api/auth/login', { email: $('#email').value, password: $('#password').value, connect: !!NEXT }); afterSignIn(); }
-      catch (x) {
-        // An admin connecting Claude: carry on at the admin sign-in (authenticator code), then back.
-        if (x.admin && NEXT) {
-          const o = x.out;
-          location.replace(adminNext() + (o.challenge ? '&c=' + encodeURIComponent(o.challenge) + '&enrolled=' + (o.enrolled ? 1 : 0) + '&email=' + encodeURIComponent(o.email || '') + '&via=password' : ''));
-          return;
-        }
-        msg(x.message); busy(e.target, false);
-      }
-    };
+    submit($('#signin'), async () => {
+      const email = $('#email').value.trim();
+      const r = await post('/api/auth/login', { email, password: $('#password').value });
+      $('#password').value = '';
+      if (r.admin) return adminStep(r, email, 'password');
+      go(false);
+    });
   }
 
+  // ── Admins: step 2 (or adding the authenticator the first time) ──────
+  let challenge = null, via = 'password';
+  function adminStep(r, who, how) {
+    challenge = r.challenge; via = how;
+    $('#memberOnly').hidden = !r.member;
+    if (r.enrolled) { $('#s2for').textContent = 'You’re signing in as an admin (' + who + ').'; show('#step2'); return; }
+    if (via === 'google') startEnroll('').catch((e) => { show('#needSetup'); msg(e.message); }); else show('#needSetup');
+  }
+  async function startEnroll(setupCode) {
+    const r = await post('/api/admin-auth/enroll', { challenge, setupCode });
+    const qr = qrcode(0, 'M'); qr.addData(r.uri); qr.make();
+    const img = new Image(); img.src = qr.createDataURL(6, 0); img.alt = '';
+    $('#qr').replaceChildren(img);
+    $('#secret').textContent = r.secret.replace(/(.{4})/g, '$1 ').trim();
+    $('#otpLink').href = r.uri;
+    show('#enroll');
+  }
+  digits($('#code'));
+  submit($('#step2'), async () => { await post('/api/admin-auth/verify', { challenge, code: $('#code').value }); go(true); });
+  $('#memberOnly').onclick = async () => {
+    msg('');
+    try { await post('/api/admin-auth/member', { challenge }); go(false); } catch (x) { msg(x.message); }
+  };
+  submit($('#needSetup'), async () => { await startEnroll($('#setupCode').value); $('#setupCode').value = ''; });
+  digits($('#code2'));
+  submit($('#enroll'), async () => {
+    const r = await post('/api/admin-auth/confirm', { challenge, code: $('#code2').value });
+    const list = r.recovery || [];
+    $('#codes').replaceChildren(...list.map((c) => Object.assign(document.createElement('li'), { textContent: c })));
+    const text = 'DoorStep admin recovery codes (each works once)\n\n' + list.join('\n') + '\n';
+    $('#copyCodes').onclick = async () => { try { await navigator.clipboard.writeText(text); $('#copyCodes').textContent = 'Copied'; } catch (e) { prompt('Copy these:', list.join(' ')); } };
+    $('#dlCodes').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = 'doorstep-recovery-codes.txt'; a.click(); };
+    $('#saved').onchange = () => { $('#toAdmin').disabled = !$('#saved').checked; };
+    $('#toAdmin').onclick = () => go(true);
+    show('#recovery');
+  });
+
+  // ── Main admin password with the SETUP_KEY secret ────────────────────
+  submit($('#pwForm'), async () => {
+    await post('/api/admin-auth/password', { email: $('#pwEmail').value, key: $('#pwKey').value, password: $('#pwNew').value });
+    $('#pwKey').value = $('#pwNew').value = '';
+    showSignIn(); $('#email').value = $('#pwEmail').value; msg('Password saved. Sign in with it now.', true); $('#password').focus();
+  });
+  $('#pwLink').onclick = (e) => { e.preventDefault(); msg(''); show('#pwForm'); };
+
+  // ── One-time "set your password" links ───────────────────────────────
   async function showSetPassword(token) {
-    history.replaceState(null, '', location.pathname); // keep the link out of browser history
     let info;
     try {
       const r = await fetch('/api/auth/link?token=' + encodeURIComponent(token));
       info = await r.json();
       if (!r.ok) throw new Error(info.error);
     } catch (e) { msg(e.message || 'This link has expired. Ask for a new one.'); showSignIn(); return; }
-    $('#setpw').hidden = false;
+    show('#setpw');
     $('#setFor').textContent = 'For ' + info.email;
     $('#setName').value = info.name || '';
     $('#setPw').focus();
@@ -73,15 +113,15 @@
       busy(e.target, true); msg('');
       try {
         const r = await post('/api/auth/link', { token, password: $('#setPw').value, name: $('#setName').value.trim() });
-        // Admins with no church sign in on their own admin sign-in page (not linked from here).
-        if (r.admin) { $('#setpw').hidden = true; msg('Password saved. Now sign in from your admin sign-in page.', true); return; }
-        location.replace('/app/');
+        // An admin with no church: sign in now with the new password and the authenticator code.
+        if (r.admin) { showSignIn(); $('#email').value = info.email; msg('Password saved. Sign in with it now.', true); $('#password').focus(); return; }
+        go(false);
       }
       catch (x) { msg(x.message); busy(e.target, false); }
     };
   }
 
-
   if (hash.get('set')) showSetPassword(hash.get('set'));
+  else if (hash.get('c')) adminStep({ challenge: hash.get('c'), enrolled: hash.get('enrolled') === '1', member: hash.get('member') === '1' }, hash.get('email') || '', 'google');
   else showSignIn();
 })();

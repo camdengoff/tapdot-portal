@@ -111,22 +111,18 @@ export async function handle({ request, env, waitUntil }) {
 
     // ── Signed-out routes ────────────────────────────────────────────
     if (route('GET', 1, 'config')) return json({ google: auth.googleEnabled(env) });
-    // The admin sign-in (its own page at /admin/; see adminauth.js).
+    // Admin sign-in step 2 (on the regular sign-in page; see adminauth.js).
     if (parts[0] === 'admin-auth') return await adminauth.route({ d, env, request, parts, json, body });
     if (parts[0] === 'auth') {
       if (route('POST', 2) && parts[1] === 'login') {
         const b = await body(request);
-        try {
-          return json({ ok: true }, 200, { 'Set-Cookie': await auth.passwordLogin(d, env, b.email, b.password) });
-        } catch (e) {
-          // Connecting Claude as an admin with no church: the right password hands over to the admin
-          // sign-in (authenticator code) instead of failing. Only on that flow, and only after the password.
-          if (b.connect && e instanceof HttpError && e.status === 401 && (await auth.verifyPassword(d, normEmail(b.email), b.password))) {
-            const step2 = await adminauth.startFromPortal(d, env, request, normEmail(b.email));
-            if (step2) return json(Object.assign({ admin: true, email: normEmail(b.email) }, step2), 409);
-          }
-          throw e;
-        }
+        // Admins: the right password goes on to the authenticator code (adminauth.js), answered with
+        // {admin, challenge, enrolled, member} instead of a session.
+        const r = await auth.passwordLogin(d, env, b.email, b.password, {
+          start: (email) => adminauth.startFromPortal(d, env, request, email),
+          failed: (email) => adminauth.passwordFailed(d, request, email),
+        });
+        return typeof r === 'string' ? json({ ok: true }, 200, { 'Set-Cookie': r }) : json(r);
       }
       if (route('POST', 2) && parts[1] === 'logout') {
         const h = new Headers({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });

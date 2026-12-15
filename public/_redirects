@@ -1,0 +1,3 @@
+# The admin sign-in moved into the regular sign-in page (2026-12-15).
+/admin /app/login.html 301
+/admin/* /app/login.html 301
