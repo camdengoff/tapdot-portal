@@ -20,3 +20,11 @@
 /demo/iphone-17-pro.glb
   ! Cache-Control
   Cache-Control: public, max-age=604800
+
+# Portal pages themselves: never kept, so they always name the current script versions (?v=…).
+/app/
+  ! Cache-Control
+  Cache-Control: no-store
+/app/login*
+  ! Cache-Control
+  Cache-Control: no-store

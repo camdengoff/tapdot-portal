@@ -62,6 +62,20 @@ for (const f of ['schema.js', 'render.js']) fs.copyFileSync(path.join(root, 'edi
     if (fs.statSync(a).isDirectory()) copyDir(a, b); else fs.copyFileSync(a, b);
   }
 })(path.join(root, 'public'), path.join(root, 'dist'));
+// Stamp the portal pages' own scripts and styles with a hash of their contents (login.js?v=1a2b…).
+// Some phone browsers (seen in Claude's iOS sign-in window) kept running an old login.js despite
+// no-cache; a new address each build means they always load the current one.
+const crypto = require('crypto');
+for (const f of fs.readdirSync(path.join(root, 'dist/app'))) {
+  if (!/\.html$/.test(f)) continue;
+  const file = path.join(root, 'dist/app', f);
+  const page = fs.readFileSync(file, 'utf8').replace(/(<script[^>]*\ssrc|<link[^>]*\shref)="([\w./-]+\.(?:js|css))"/g, (m, attr, ref) => {
+    const asset = path.join(root, 'dist/app', ref);
+    if (!fs.existsSync(asset)) return m;
+    return attr + '="' + ref + '?v=' + crypto.createHash('sha256').update(fs.readFileSync(asset)).digest('hex').slice(0, 10) + '"';
+  });
+  fs.writeFileSync(file, page);
+}
 console.log('dist/app/ (portal) and public/ files');
 
 // The help center (/help/), built from the articles in help/ (see tools/build-help.js).
