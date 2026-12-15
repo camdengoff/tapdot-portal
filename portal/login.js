@@ -7,13 +7,23 @@
   async function post(url, data) {
     const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data), credentials: 'same-origin' });
     const out = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(out.error || 'Something went wrong. Please try again.');
+    if (!r.ok) throw Object.assign(new Error(out.error || 'Something went wrong. Please try again.'), { admin: !!out.admin, out });
     return out;
   }
   // Coming from "Connect Claude" (/oauth/authorize): go back there after signing in. Google sign-in
   // lands on /app/ first, which picks this up from sessionStorage (see portal.js).
   const NEXT = /^\/oauth\/authorize\?[^#]*$/.test(hash.get('next') || '') ? hash.get('next') : '';
   if (NEXT) { try { sessionStorage.setItem('doorstep-next', NEXT); } catch (e) { /* password sign-in still returns */ } }
+  const adminNext = () => '/admin/#next=' + encodeURIComponent(NEXT);
+  if (NEXT) {
+    // Admins can connect with admin access (every church) through their admin sign-in.
+    const a = document.createElement('p');
+    a.className = 'muted small adminConnect';
+    a.innerHTML = 'Connecting Claude as a DoorStep admin? <a href="#">Sign in with your authenticator</a>';
+    a.querySelector('a').onclick = (e) => { e.preventDefault(); location.replace(adminNext()); };
+    const f = document.querySelector('#signin');
+    if (f) f.appendChild(a);
+  }
   const afterSignIn = () => {
     try { sessionStorage.removeItem('doorstep-next'); } catch (e) { /* nothing stored */ }
     location.replace(NEXT || '/app/');
@@ -32,8 +42,16 @@
     $('#signin').onsubmit = async (e) => {
       e.preventDefault();
       busy(e.target, true); msg('');
-      try { await post('/api/auth/login', { email: $('#email').value, password: $('#password').value }); afterSignIn(); }
-      catch (x) { msg(x.message); busy(e.target, false); }
+      try { await post('/api/auth/login', { email: $('#email').value, password: $('#password').value, connect: !!NEXT }); afterSignIn(); }
+      catch (x) {
+        // An admin connecting Claude: carry on at the admin sign-in (authenticator code), then back.
+        if (x.admin && NEXT) {
+          const o = x.out;
+          location.replace(adminNext() + (o.challenge ? '&c=' + encodeURIComponent(o.challenge) + '&enrolled=' + (o.enrolled ? 1 : 0) + '&email=' + encodeURIComponent(o.email || '') + '&via=password' : ''));
+          return;
+        }
+        msg(x.message); busy(e.target, false);
+      }
     };
   }
 

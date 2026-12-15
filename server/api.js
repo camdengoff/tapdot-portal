@@ -116,7 +116,17 @@ export async function handle({ request, env, waitUntil }) {
     if (parts[0] === 'auth') {
       if (route('POST', 2) && parts[1] === 'login') {
         const b = await body(request);
-        return json({ ok: true }, 200, { 'Set-Cookie': await auth.passwordLogin(d, env, b.email, b.password) });
+        try {
+          return json({ ok: true }, 200, { 'Set-Cookie': await auth.passwordLogin(d, env, b.email, b.password) });
+        } catch (e) {
+          // Connecting Claude as an admin with no church: the right password hands over to the admin
+          // sign-in (authenticator code) instead of failing. Only on that flow, and only after the password.
+          if (b.connect && e instanceof HttpError && e.status === 401 && (await auth.verifyPassword(d, normEmail(b.email), b.password))) {
+            const step2 = await adminauth.startFromPortal(d, env, request, normEmail(b.email));
+            if (step2) return json(Object.assign({ admin: true, email: normEmail(b.email) }, step2), 409);
+          }
+          throw e;
+        }
       }
       if (route('POST', 2) && parts[1] === 'logout') {
         const h = new Headers({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });

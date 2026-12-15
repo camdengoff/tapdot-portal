@@ -57,7 +57,7 @@ every Publish updates the live page.
   `/.well-known/oauth-authorization-server`, `/oauth/register|authorize|token|revoke`, PKCE S256, rotating refresh
   tokens, hashes only in D1 `oauth_*`). Only Claude's callback (claude.ai/claude.com) and loopback addresses
   (Claude Code) can register. The Allow screen needs the regular church sign-in, so apps get member roles only:
-  stats-only stays stats only, and admin powers, connect card answers, people and deleting never go through it.
+  stats-only stays stats only. An admin can connect from an admin session instead (the regular sign-in hands off to the authenticator step at `/admin/` when connecting): that connection reaches every church's pages (D1 `oauth_admin_grants`, 14-day refresh, re-checked on every call), but the Admin screen, connect card answers, people and deleting never go through it.
   Edits run through the editor's own `TD.normalize`, and publishing uses `TD.render` (`server/td.js`). People see
   and disconnect apps under Account → Connected apps; password changes, sign out everywhere and turning an account
   off disconnect them too. Help article: `help/articles/claude-connector.html`.

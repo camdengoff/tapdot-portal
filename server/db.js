@@ -204,6 +204,12 @@ const SCHEMA = [
     kind TEXT NOT NULL,
     expires_at INTEGER NOT NULL
   )`,
+  // Connections an admin made from an admin session (password/Google + authenticator code): these
+  // reach every church's pages. Still never the Admin screen, people, answers or deleting.
+  `CREATE TABLE IF NOT EXISTS oauth_admin_grants (
+    grant_id TEXT PRIMARY KEY,
+    email TEXT NOT NULL
+  )`,
   'CREATE INDEX IF NOT EXISTS oauth_grants_email ON oauth_grants (email)',
   'CREATE INDEX IF NOT EXISTS oauth_tokens_grant ON oauth_tokens (grant_id)',
   'CREATE INDEX IF NOT EXISTS admin_sessions_email ON admin_sessions (email)',

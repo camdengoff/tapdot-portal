@@ -41,6 +41,13 @@ export async function isAdmin(d, env, email) {
   if (isMainAdmin(env, email)) return true;
   return !!(await one(d, 'SELECT 1 FROM admins WHERE email = ?', normEmail(email)));
 }
+// An admin who can still use admin powers: still an admin, has the authenticator app set up, and
+// isn't turned off (main admins never are). Checked on every use of an admin app connection.
+export async function adminStillOk(d, env, email) {
+  if (!(await isAdmin(d, env, email))) return false;
+  if (!isMainAdmin(env, email) && (await isDisabled(d, email))) return false;
+  return !!(await one(d, 'SELECT 1 FROM admin_2fa WHERE email = ?', normEmail(email)));
+}
 export async function isDisabled(d, email) {
   return !!(await one(d, 'SELECT 1 FROM account_info WHERE email = ? AND disabled_at IS NOT NULL', normEmail(email)));
 }
@@ -99,7 +106,7 @@ export async function currentUser(d, env, request, opts) {
 export const ADMIN_COOKIE = 'td_admin';
 export const ADMIN_IDLE = 30 * 60 * 1000;
 export const ADMIN_MAX = 8 * 3600 * 1000;
-async function adminSessionEmail(d, env, request) {
+export async function adminSessionEmail(d, env, request) {
   const token = readCookie(request, ADMIN_COOKIE);
   if (!/^[0-9a-f]{64}$/.test(token)) return null;
   const id = await sha256(token);
@@ -190,6 +197,7 @@ export async function endAppAccess(d, email) {
   await d.batch([
     d.prepare('DELETE FROM oauth_tokens WHERE grant_id IN (SELECT id FROM oauth_grants WHERE email = ?)').bind(email),
     d.prepare('DELETE FROM oauth_codes WHERE grant_id IN (SELECT id FROM oauth_grants WHERE email = ?)').bind(email),
+    d.prepare('DELETE FROM oauth_admin_grants WHERE email = ?').bind(email),
     d.prepare('DELETE FROM oauth_grants WHERE email = ?').bind(email),
   ]);
 }

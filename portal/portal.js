@@ -1794,7 +1794,7 @@ if(D.readyState==='complete')setTimeout(start,150);else W.addEventListener('load
       h('h3', null, 'Connected apps'),
       apps.length ? null : h('p', { class: 'muted small' }, 'None. Connect Claude to have it edit and publish your pages for you. ', h('a', { href: '/help/claude-connector', target: '_blank', rel: 'noopener' }, 'How to connect Claude')),
       ...apps.map((a) => h('div', { class: 'row between appRow' },
-        h('div', null, h('strong', null, a.name), h('div', { class: 'muted small' }, 'Connected ' + new Date(a.connectedAt).toLocaleDateString() + (a.lastUsed ? ' · last used ' + when(a.lastUsed) : ''))),
+        h('div', null, h('strong', null, a.name, a.admin ? ' · admin access' : ''), h('div', { class: 'muted small' }, 'Connected ' + new Date(a.connectedAt).toLocaleDateString() + (a.lastUsed ? ' · last used ' + when(a.lastUsed) : ''))),
         h('button', { class: 'ghost danger', onclick: act(async () => {
           await api('/me/apps/' + encodeURIComponent(a.id), { method: 'DELETE' }); toast(a.name + ' disconnected'); load();
         }) }, 'Disconnect'))));

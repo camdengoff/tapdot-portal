@@ -5,6 +5,7 @@
 // What an app can do is what the person can do as a church member, minus a few things on purpose:
 // - Owners and editors: list pages, read and edit drafts, make pages, publish, read tap stats.
 // - Stats only: list pages and read tap stats.
+// - Admins who connected from an admin session (see oauth.js): the owner/editor tools for every church.
 // - Never: admin powers, connect card answers, people/roles, deleting pages or churches.
 //
 // Edits go through the editor's own schema (editor/schema.js, via td.js): every saved draft is run
@@ -133,11 +134,13 @@ async function dispatch(ctx, method, params) {
 const fail = (msg) => Object.assign(new Error(msg), { toolError: true });
 
 // ── Access ─────────────────────────────────────────────────────────────
-const ROLE_NAMES = { owner: 'owner', editor: 'editor', viewer: 'stats only' };
+const ROLE_NAMES = { owner: 'owner', editor: 'editor', viewer: 'stats only', admin: 'admin' };
 async function churchFor(ctx, churchId, needEdit) {
   churchId = String(churchId || '');
   if (!isSlug(churchId)) throw fail('No such church. Use list_churches to see church ids.');
-  const c = await one(ctx.d, 'SELECT c.id, c.name, m.role FROM members m JOIN churches c ON c.id = m.church_id WHERE m.email = ? AND c.id = ?', ctx.user.email, churchId);
+  const c = ctx.user.admin
+    ? await one(ctx.d, "SELECT id, name, 'admin' AS role FROM churches WHERE id = ?", churchId)
+    : await one(ctx.d, 'SELECT c.id, c.name, m.role FROM members m JOIN churches c ON c.id = m.church_id WHERE m.email = ? AND c.id = ?', ctx.user.email, churchId);
   if (!c) throw fail('No such church. Use list_churches to see church ids.');
   if (needEdit && c.role === 'viewer') throw fail('You have stats-only access to ' + c.name + ', so pages can’t be read or changed here.');
   return c;
@@ -333,11 +336,13 @@ const RO = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, o
 const TOOLS = [
   {
     name: 'list_churches', title: 'List churches',
-    description: 'The churches this DoorStep account belongs to, with the account’s role in each (owner, editor, or stats only).',
+    description: 'The churches this DoorStep account can work on, with its role in each (owner, editor, stats only, or admin for an admin connection, which reaches every church).',
     input: S({}), annotations: RO,
     async run(ctx) {
-      const rows = await all(ctx.d, 'SELECT c.id, c.name, m.role FROM members m JOIN churches c ON c.id = m.church_id WHERE m.email = ? ORDER BY c.name', ctx.user.email);
-      return { signedInAs: ctx.user.email, churches: rows.map((r) => ({ id: r.id, name: r.name, role: ROLE_NAMES[r.role] || r.role, canEdit: r.role !== 'viewer' })) };
+      const rows = ctx.user.admin
+        ? await all(ctx.d, "SELECT id, name, 'admin' AS role FROM churches ORDER BY name")
+        : await all(ctx.d, 'SELECT c.id, c.name, m.role FROM members m JOIN churches c ON c.id = m.church_id WHERE m.email = ? ORDER BY c.name', ctx.user.email);
+      return { signedInAs: ctx.user.email, adminAccess: ctx.user.admin || undefined, churches: rows.map((r) => ({ id: r.id, name: r.name, role: ROLE_NAMES[r.role] || r.role, canEdit: r.role !== 'viewer' })) };
     },
   },
   {

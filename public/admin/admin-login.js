@@ -17,7 +17,15 @@
   const digits = (el) => el.addEventListener('input', () => { if (/^\d[\d\s]*$/.test(el.value)) el.value = el.value.replace(/\D/g, '').slice(0, 6); });
 
   let challenge = null, via = 'password';
-  const atAdmin = () => location.replace('/app/#admin');
+  // Connecting Claude with admin access (/oauth/authorize sends people here with #next): go back
+  // there after signing in. Kept in sessionStorage so it survives the trip through Google.
+  let next = hash.get('next') || '';
+  try { if (next) sessionStorage.setItem('doorstep-admin-next', next); else next = sessionStorage.getItem('doorstep-admin-next') || ''; } catch (e) { /* no storage */ }
+  if (!/^\/oauth\/authorize\?[^#]*$/.test(next)) next = '';
+  const atAdmin = () => {
+    try { sessionStorage.removeItem('doorstep-admin-next'); } catch (e) { /* nothing stored */ }
+    location.replace(next || '/app/#admin');
+  };
 
   function afterStep1(r, who) {
     challenge = r.challenge;
@@ -66,6 +74,8 @@
     $('#googleBtn').hidden = !cfg.google; $('#orLine').hidden = !cfg.google; $('#pwLink').hidden = !cfg.setupKey; $('#setupGoogle').hidden = !cfg.google;
   }).catch(() => {});
 
-  if (hash.get('c')) { via = 'google'; afterStep1({ challenge: hash.get('c'), enrolled: hash.get('enrolled') === '1' }, hash.get('email') || ''); }
+  // Already in admin mode on the way to connecting Claude: no need to sign in again.
+  if (next && !hash.get('c')) fetch('/api/me', { credentials: 'same-origin' }).then((r) => r.ok && r.json()).then((me) => { if (me && me.admin) atAdmin(); }).catch(() => {});
+  if (hash.get('c')) { via = hash.get('via') === 'password' ? 'password' : 'google'; afterStep1({ challenge: hash.get('c'), enrolled: hash.get('enrolled') === '1' }, hash.get('email') || ''); }
   else { show('#step1'); if (hash.get('error')) msg(hash.get('error')); }
 })();

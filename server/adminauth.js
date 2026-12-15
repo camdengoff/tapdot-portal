@@ -150,6 +150,15 @@ export async function checkCode(d, email, codeIn) {
 }
 
 // After Google on the admin sign-in page (called from auth.googleCallback).
+// Step 1 done on the regular sign-in page while connecting Claude (api.js checked the password):
+// the same limits and checks as 'start' below, then on to step 2 at /admin/ (see oauth.js).
+export async function startFromPortal(d, env, request, email) {
+  await checkLimits(d, request, email);
+  if (!(await eligible(d, env, email))) return null;
+  const enrolled = !!(await one(d, 'SELECT 1 FROM admin_2fa WHERE email = ?', email));
+  return { challenge: await newChallenge(d, email, 'password'), enrolled };
+}
+
 export function googleDone(d, env) {
   return async (request, email, sameGoogle) => {
     const to = (frag) => new Response(null, { status: 302, headers: { Location: '/admin/#' + frag, 'Cache-Control': 'no-store' } });

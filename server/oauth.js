@@ -11,9 +11,13 @@
 // Security choices:
 // - Only these redirect addresses can register: Claude's own callback (claude.ai / claude.com) and
 //   loopback addresses on any port (Claude Code). So a code can never be sent to another website.
-// - The Allow screen needs a regular portal sign-in. Admin powers never come through here: the app
-//   only gets what the person has as a church member (owner, editor or stats only).
-// - Access tokens last 1 hour, refresh tokens 60 days and change on every use. Only hashes are kept.
+// - The Allow screen needs a portal sign-in. With the regular sign-in, the app gets what the person
+//   has as a church member (owner, editor or stats only). An admin can instead connect from an admin
+//   session (password or Google plus an authenticator code, see adminauth.js); that connection can
+//   work on every church's pages, but still never reaches the Admin screen, people, connect card
+//   answers or deleting. It's checked on every use (still an admin, authenticator still set up).
+// - Access tokens last 1 hour, refresh tokens 60 days (14 for admin connections) and change on every
+//   use. Only hashes are kept.
 // - Each person can see and disconnect their apps (Account → Connected apps). Signing out
 //   everywhere, a password change, or an admin turning the account off disconnects them too.
 import { HttpError, one, all, run, normEmail } from './db.js';
@@ -21,6 +25,7 @@ import * as auth from './auth.js';
 
 const ACCESS_TTL = 3600 * 1000;
 const REFRESH_TTL = 60 * 864e5;
+const ADMIN_REFRESH_TTL = 14 * 864e5;
 const CODE_TTL = 10 * 60 * 1000;
 const SCOPE = 'pages';
 
@@ -188,26 +193,53 @@ async function readAuthorize(d, origin, q) {
 
 const FIELDS = ['response_type', 'client_id', 'redirect_uri', 'code_challenge', 'code_challenge_method', 'state', 'scope', 'resource'];
 
+// The admin sign-in page, coming back here afterwards (admin-login.js picks up #next).
+const adminSignIn = (url) => '/admin/#next=' + encodeURIComponent(url.pathname + url.search);
+// The admin session cookie is SameSite=Strict, so it isn't sent when Claude opens this page from
+// claude.ai. This page reloads itself once (a same-site navigation) so the cookie comes along.
+const bounce = (url) => new Response(`<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${esc(url.pathname + url.search)}"><title>DoorStep</title><p style="font-family:system-ui;margin:40px">Opening DoorStep…</p>`, { headers: PAGE_HEADERS });
+
 async function authorizeGet(d, env, request) {
   const url = new URL(request.url);
   const q = {};
   for (const k of FIELDS) q[k] = url.searchParams.get(k) || '';
   const r = await readAuthorize(d, url.origin, q);
   if (r.fail) return r.fail;
-  const user = await auth.currentUser(d, env, request, { member: true });
-  if (!user) {
+  if (request.headers.get('Sec-Fetch-Site') === 'cross-site') return bounce(url);
+  const adminEmail = await auth.adminSessionEmail(d, env, request);
+  const user = adminEmail ? null : await auth.currentUser(d, env, request, { member: true });
+  if (!adminEmail && !user) {
     // Sign in to the portal first, then come back here (login.js and portal.js pick up #next).
     return new Response(null, { status: 302, headers: Object.assign({ Location: '/app/login.html#next=' + encodeURIComponent(url.pathname + url.search) }, noStore) });
   }
-  const churches = await all(d, 'SELECT c.name, m.role FROM members m JOIN churches c ON c.id = m.church_id WHERE m.email = ? ORDER BY c.name', user.email);
-  const roleName = { owner: 'owner', editor: 'editor', viewer: 'stats only' };
+  const email = adminEmail || user.email;
   const hidden = FIELDS.map((k) => `<input type="hidden" name="${k}" value="${esc(q[k])}">`).join('');
   const local = loopback(r.redirect);
-  return page('Connect ' + r.client.name, `
-<h1>Let ${esc(r.client.name)} work on your DoorStep pages?</h1>
-<p class="muted small">Signed in as ${esc(user.email)} · <a href="/app/login.html">not you?</a></p>
+  const head = `
+<p class="muted small">Signed in as ${esc(email)}${adminEmail ? ' · <b>admin</b>' : ''} · <a href="/app/login.html">not you?</a></p>
 <div class="to">After you allow it, you’ll be sent back to <b>${esc(redirectHost(r.redirect))}</b>.</div>
-${local ? '<div class="warn">This connection goes to an app running on this computer, such as Claude Code. Only allow it if you just started it yourself.</div>' : ''}
+${local ? '<div class="warn">This connection goes to an app running on this computer, such as Claude Code. Only allow it if you just started it yourself.</div>' : ''}`;
+  const buttons = (access) => `<form method="post" action="/oauth/authorize">${hidden}<input type="hidden" name="access" value="${access}">
+<div class="row"><button type="submit" name="decision" value="deny">Cancel</button><button class="go" type="submit" name="decision" value="allow">Allow</button></div>
+</form>`;
+  if (adminEmail) {
+    const n = (await one(d, 'SELECT COUNT(*) AS n FROM churches')).n;
+    return page('Connect ' + r.client.name, `
+<h1>Let ${esc(r.client.name)} work on every church’s pages?</h1>${head}
+<p>You signed in as an admin, so it will be able to, for <b>all ${n} ${n === 1 ? 'church' : 'churches'}</b>:</p>
+<ul>
+<li>See pages and their tap stats</li>
+<li>Make new pages and edit drafts</li>
+<li>Publish pages to churches’ websites</li>
+</ul>
+<p class="small muted">It can’t use the Admin screen, change people or roles, see connect card answers, or delete anything. This connection needs your admin sign-in again after 14 days, and stops working if you stop being an admin. Disconnect it any time under Account → Connected apps.</p>
+${buttons('admin')}`);
+  }
+  const churches = await all(d, 'SELECT c.name, m.role FROM members m JOIN churches c ON c.id = m.church_id WHERE m.email = ? ORDER BY c.name', user.email);
+  const roleName = { owner: 'owner', editor: 'editor', viewer: 'stats only' };
+  const isAdmin = await auth.adminStillOk(d, env, user.email);
+  return page('Connect ' + r.client.name, `
+<h1>Let ${esc(r.client.name)} work on your DoorStep pages?</h1>${head}
 <p>It will be able to, for ${churches.length === 1 ? 'your church' : 'your churches'} (${churches.map((c) => esc(c.name) + ' <span class="muted">(' + esc(roleName[c.role] || c.role) + ')</span>').join(', ') || 'none yet'}):</p>
 <ul>
 <li>See your pages and their tap stats</li>
@@ -215,9 +247,8 @@ ${local ? '<div class="warn">This connection goes to an app running on this comp
 <li>Publish pages to your website</li>
 </ul>
 <p class="small muted">It can only do what you can do (stats only stays stats only). It can’t see connect card answers, change who has access, delete pages, or use admin powers. You can disconnect it any time in the portal under Account → Connected apps.</p>
-<form method="post" action="/oauth/authorize">${hidden}
-<div class="row"><button type="submit" name="decision" value="deny">Cancel</button><button class="go" type="submit" name="decision" value="allow">Allow</button></div>
-</form>`);
+${isAdmin ? `<div class="to">You’re a DoorStep admin. <a href="${esc(adminSignIn(url))}">Connect with admin access instead</a> to let it work on every church (needs your authenticator code).</div>` : ''}
+${buttons('member')}`);
 }
 
 async function authorizePost(d, env, request) {
@@ -231,20 +262,23 @@ async function authorizePost(d, env, request) {
   for (const k of FIELDS) q[k] = String(form.get(k) || '');
   const r = await readAuthorize(d, url.origin, q);
   if (r.fail) return r.fail;
-  const user = await auth.currentUser(d, env, request, { member: true });
-  if (!user) return new Response(null, { status: 303, headers: { Location: '/app/login.html' } });
+  const asAdmin = form.get('access') === 'admin';
+  // Admin access needs a live admin session right now (authenticator code within the last 30 minutes of use).
+  const email = asAdmin ? await auth.adminSessionEmail(d, env, request) : ((await auth.currentUser(d, env, request, { member: true })) || {}).email;
+  if (!email) return new Response(null, { status: 303, headers: { Location: asAdmin ? adminSignIn(new URL('/oauth/authorize?' + new URLSearchParams(q), url)) : '/app/login.html' } });
   if (form.get('decision') !== 'allow') return backTo(r.redirect, { error: 'access_denied', error_description: 'You chose not to connect.', state: q.state, iss: url.origin });
   const t = Date.now();
   const grant = 'g_' + auth.randomHex(12);
   // One connection per app per person: connecting again replaces the old one. (Claude registers
   // itself afresh each time it connects, so the same app is matched by its name too.)
-  const old = await all(d, 'SELECT id FROM oauth_grants WHERE email = ? AND (client_id = ? OR client_name = ?)', user.email, r.client.id, r.client.name);
+  const old = await all(d, 'SELECT id FROM oauth_grants WHERE email = ? AND (client_id = ? OR client_name = ?)', email, r.client.id, r.client.name);
   for (const g of old) await dropGrant(d, g.id);
-  await run(d, 'INSERT INTO oauth_grants (id, client_id, client_name, email, created_at, last_used) VALUES (?, ?, ?, ?, ?, ?)', grant, r.client.id, r.client.name, user.email, t, t);
+  await run(d, 'INSERT INTO oauth_grants (id, client_id, client_name, email, created_at, last_used) VALUES (?, ?, ?, ?, ?, ?)', grant, r.client.id, r.client.name, email, t, t);
+  if (asAdmin) await run(d, 'INSERT INTO oauth_admin_grants (grant_id, email) VALUES (?, ?)', grant, email);
   const code = auth.randomHex(32);
   await run(d, 'DELETE FROM oauth_codes WHERE expires_at < ?', t);
   await run(d, 'INSERT INTO oauth_codes (id, grant_id, redirect_uri, challenge, expires_at) VALUES (?, ?, ?, ?, ?)', await auth.sha256(code), grant, q.redirect_uri || r.redirect, q.code_challenge, t + CODE_TTL);
-  await auth.log(d, user.email, 'app.connect', user.email, r.client.name + ' → ' + redirectHost(r.redirect));
+  await auth.log(d, email, asAdmin ? 'app.connect.admin' : 'app.connect', email, r.client.name + (asAdmin ? ' (admin access)' : '') + ' → ' + redirectHost(r.redirect));
   return backTo(r.redirect, { code, state: q.state, iss: url.origin });
 }
 
@@ -253,17 +287,23 @@ async function dropGrant(d, id) {
   await d.batch([
     d.prepare('DELETE FROM oauth_tokens WHERE grant_id = ?').bind(id),
     d.prepare('DELETE FROM oauth_codes WHERE grant_id = ?').bind(id),
+    d.prepare('DELETE FROM oauth_admin_grants WHERE grant_id = ?').bind(id),
     d.prepare('DELETE FROM oauth_grants WHERE id = ?').bind(id),
   ]);
 }
-async function issue(d, grantId) {
+const isAdminGrant = async (d, id) => !!(await one(d, 'SELECT 1 FROM oauth_admin_grants WHERE grant_id = ?', id));
+// May this connection still be used? Admin connections: still an admin with an authenticator.
+const grantOk = async (d, env, grantId, email) => ((await isAdminGrant(d, grantId)) ? auth.adminStillOk(d, env, email) : auth.mayUsePortal(d, env, email));
+async function issue(d, grantId, refreshLeft) {
   const access = 'dsa_' + auth.randomHex(32);
   const refresh = 'dsr_' + auth.randomHex(32);
   const t = Date.now();
+  // Admin connections end 14 days after the admin signed in; refreshing doesn't extend that.
+  const refreshUntil = refreshLeft || t + ((await isAdminGrant(d, grantId)) ? ADMIN_REFRESH_TTL : REFRESH_TTL);
   await d.batch([
     d.prepare('DELETE FROM oauth_tokens WHERE expires_at < ?').bind(t),
     d.prepare('INSERT INTO oauth_tokens (id, grant_id, kind, expires_at) VALUES (?, ?, ?, ?)').bind(await auth.sha256(access), grantId, 'access', t + ACCESS_TTL),
-    d.prepare('INSERT INTO oauth_tokens (id, grant_id, kind, expires_at) VALUES (?, ?, ?, ?)').bind(await auth.sha256(refresh), grantId, 'refresh', t + REFRESH_TTL),
+    d.prepare('INSERT INTO oauth_tokens (id, grant_id, kind, expires_at) VALUES (?, ?, ?, ?)').bind(await auth.sha256(refresh), grantId, 'refresh', refreshUntil),
     d.prepare('UPDATE oauth_grants SET last_used = ? WHERE id = ?').bind(t, grantId),
   ]);
   return jsonOut({ access_token: access, token_type: 'Bearer', expires_in: ACCESS_TTL / 1000, refresh_token: refresh, scope: SCOPE });
@@ -296,7 +336,7 @@ async function token(d, env, request) {
       await dropGrant(d, c.grant_id);
       return bad('PKCE check failed.');
     }
-    if (!(await auth.mayUsePortal(d, env, c.email))) { await dropGrant(d, c.grant_id); return bad('This account can’t use DoorStep right now.'); }
+    if (!(await grantOk(d, env, c.grant_id, c.email))) { await dropGrant(d, c.grant_id); return bad('This account can’t use DoorStep right now.'); }
     return issue(d, c.grant_id);
   }
 
@@ -306,9 +346,9 @@ async function token(d, env, request) {
     const r = await one(d, "SELECT t.grant_id, t.expires_at, g.client_id, g.email FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id WHERE t.id = ? AND t.kind = 'refresh'", id);
     if (!r || r.expires_at < Date.now()) return bad('That refresh token has expired or was disconnected. Connect again.');
     if (r.client_id !== client.id) return bad('That refresh token belongs to a different app.');
-    if (!(await auth.mayUsePortal(d, env, r.email))) { await dropGrant(d, r.grant_id); return bad('This account can’t use DoorStep right now.'); }
+    if (!(await grantOk(d, env, r.grant_id, r.email))) { await dropGrant(d, r.grant_id); return bad('This account can’t use DoorStep right now.'); }
     await run(d, 'DELETE FROM oauth_tokens WHERE id = ?', id); // rotate: the old one stops working
-    return issue(d, r.grant_id);
+    return issue(d, r.grant_id, (await isAdminGrant(d, r.grant_id)) ? r.expires_at : 0);
   }
   return oauthError('unsupported_grant_type', 'Use authorization_code or refresh_token.');
 }
@@ -352,16 +392,17 @@ export async function tokenUser(d, env, request) {
   const t = await one(d, "SELECT t.expires_at, g.id AS grant_id, g.email, g.client_name, g.last_used FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id WHERE t.id = ? AND t.kind = 'access'", await auth.sha256(m[1]));
   if (!t || t.expires_at < Date.now()) return null;
   const email = normEmail(t.email);
-  if (!(await auth.mayUsePortal(d, env, email))) return null;
+  const admin = await isAdminGrant(d, t.grant_id);
+  if (!(admin ? await auth.adminStillOk(d, env, email) : await auth.mayUsePortal(d, env, email))) return null;
   if (Date.now() - (t.last_used || 0) > 60000) await run(d, 'UPDATE oauth_grants SET last_used = ? WHERE id = ?', Date.now(), t.grant_id);
   const u = await one(d, 'SELECT name FROM users WHERE email = ?', email);
-  return { email, name: (u && u.name) || '', admin: false, app: t.client_name || 'Claude', grantId: t.grant_id };
+  return { email, name: (u && u.name) || '', admin, app: t.client_name || 'Claude', grantId: t.grant_id };
 }
 
 // ── Account → Connected apps ───────────────────────────────────────────
 export async function listApps(d, email) {
-  const rows = await all(d, 'SELECT id, client_name, created_at, last_used FROM oauth_grants WHERE email = ? ORDER BY created_at DESC', email);
-  return rows.map((g) => ({ id: g.id, name: g.client_name, connectedAt: new Date(g.created_at).toISOString(), lastUsed: g.last_used ? new Date(g.last_used).toISOString() : null }));
+  const rows = await all(d, 'SELECT g.id, g.client_name, g.created_at, g.last_used, (a.grant_id IS NOT NULL) AS admin FROM oauth_grants g LEFT JOIN oauth_admin_grants a ON a.grant_id = g.id WHERE g.email = ? ORDER BY g.created_at DESC', email);
+  return rows.map((g) => ({ id: g.id, name: g.client_name, admin: !!g.admin, connectedAt: new Date(g.created_at).toISOString(), lastUsed: g.last_used ? new Date(g.last_used).toISOString() : null }));
 }
 export async function disconnectApp(d, email, id) {
   const g = await one(d, 'SELECT id, client_name FROM oauth_grants WHERE id = ? AND email = ?', String(id || ''), email);
