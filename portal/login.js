@@ -24,10 +24,13 @@
   let NEXT = hash.get('next') || '';
   try { if (NEXT) sessionStorage.setItem('doorstep-next', NEXT); else NEXT = sessionStorage.getItem('doorstep-next') || ''; } catch (e) { /* this visit only */ }
   if (!/^\/oauth\/authorize\?[^#]*$/.test(NEXT)) NEXT = '';
-  const go = (admin) => {
+  // `r.ticket`: a one-time pass to the Allow screen, so connecting works even where the browser
+  // doesn't keep the sign-in cookie (some in-app browsers).
+  const go = (admin, r) => {
     try { sessionStorage.removeItem('doorstep-next'); } catch (e) { /* nothing stored */ }
-    location.replace(NEXT || (admin ? '/app/#admin' : '/app/'));
+    location.replace(NEXT ? NEXT + (r && r.ticket ? '&ticket=' + encodeURIComponent(r.ticket) : '') : (admin ? '/app/#admin' : '/app/'));
   };
+  const C = () => (NEXT ? { connect: NEXT } : {});
 
   // ── Step 1: password or Google ───────────────────────────────────────
   async function showSignIn() {
@@ -43,10 +46,10 @@
     $('#email').focus();
     submit($('#signin'), async () => {
       const email = $('#email').value.trim();
-      const r = await post('/api/auth/login', { email, password: $('#password').value });
+      const r = await post('/api/auth/login', Object.assign({ email, password: $('#password').value }, C()));
       $('#password').value = '';
       if (r.admin) return adminStep(r, email, 'password');
-      go(false);
+      go(false, r);
     });
   }
 
@@ -68,22 +71,22 @@
     show('#enroll');
   }
   digits($('#code'));
-  submit($('#step2'), async () => { await post('/api/admin-auth/verify', { challenge, code: $('#code').value }); go(true); });
+  submit($('#step2'), async () => { go(true, await post('/api/admin-auth/verify', Object.assign({ challenge, code: $('#code').value }, C()))); });
   $('#memberOnly').onclick = async () => {
     msg('');
-    try { await post('/api/admin-auth/member', { challenge }); go(false); } catch (x) { msg(x.message); }
+    try { go(false, await post('/api/admin-auth/member', Object.assign({ challenge }, C()))); } catch (x) { msg(x.message); }
   };
   submit($('#needSetup'), async () => { await startEnroll($('#setupCode').value); $('#setupCode').value = ''; });
   digits($('#code2'));
   submit($('#enroll'), async () => {
-    const r = await post('/api/admin-auth/confirm', { challenge, code: $('#code2').value });
+    const r = await post('/api/admin-auth/confirm', Object.assign({ challenge, code: $('#code2').value }, C()));
     const list = r.recovery || [];
     $('#codes').replaceChildren(...list.map((c) => Object.assign(document.createElement('li'), { textContent: c })));
     const text = 'DoorStep admin recovery codes (each works once)\n\n' + list.join('\n') + '\n';
     $('#copyCodes').onclick = async () => { try { await navigator.clipboard.writeText(text); $('#copyCodes').textContent = 'Copied'; } catch (e) { prompt('Copy these:', list.join(' ')); } };
     $('#dlCodes').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = 'doorstep-recovery-codes.txt'; a.click(); };
     $('#saved').onchange = () => { $('#toAdmin').disabled = !$('#saved').checked; };
-    $('#toAdmin').onclick = () => go(true);
+    $('#toAdmin').onclick = () => go(true, r);
     show('#recovery');
   });
 

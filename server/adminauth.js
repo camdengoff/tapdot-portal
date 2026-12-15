@@ -179,7 +179,7 @@ export function googleDone(d, env) {
   };
 }
 
-export async function route({ d, env, request, parts, json, body }) {
+export async function route({ d, env, request, parts, json, body, ticket }) {
   const M = request.method;
   const what = parts[1];
   if (M === 'GET' && what === 'google' && parts.length === 2) return auth.googleStart(env, request, true);
@@ -208,7 +208,8 @@ export async function route({ d, env, request, parts, json, body }) {
       throw new HttpError(401, 'That code didn’t work. Use the newest code from your authenticator app.');
     }
     await done(d, c);
-    return json({ ok: true }, 200, { 'Set-Cookie': await auth.startAdminSession(d, c.email, c.via) });
+    // b.connect: connecting Claude, so also a one-time admin pass for the Allow screen (oauth.js).
+    return json({ ok: true, ticket: b.connect ? await ticket(d, c.email, true, b.connect) : undefined }, 200, { 'Set-Cookie': await auth.startAdminSession(d, c.email, c.via) });
   }
 
   // An admin who is also in a church, choosing a regular church session over step 2.
@@ -216,7 +217,7 @@ export async function route({ d, env, request, parts, json, body }) {
     const c = await readChallenge(d, b.challenge);
     if (!(await auth.mayUsePortal(d, env, c.email))) throw new HttpError(403, 'You’re not in a church yet, so sign in with your code.');
     await done(d, c);
-    return json({ ok: true }, 200, { 'Set-Cookie': await auth.startSession(d, c.email, c.via) });
+    return json({ ok: true, ticket: b.connect ? await ticket(d, c.email, false, b.connect) : undefined }, 200, { 'Set-Cookie': await auth.startSession(d, c.email, c.via) });
   }
 
   if (what === 'enroll') {
@@ -258,7 +259,7 @@ export async function route({ d, env, request, parts, json, body }) {
     await run(d, 'DELETE FROM admin_sessions WHERE email = ?', c.email);
     await done(d, c);
     await auth.log(d, c.email, 'admin.2fa.on', c.email);
-    return json({ ok: true, recovery: codes }, 200, { 'Set-Cookie': await auth.startAdminSession(d, c.email, c.via) });
+    return json({ ok: true, recovery: codes, ticket: b.connect ? await ticket(d, c.email, true, b.connect) : undefined }, 200, { 'Set-Cookie': await auth.startAdminSession(d, c.email, c.via) });
   }
 
   // Moved here from the regular sign-in page: set a main admin's password with SETUP_KEY.

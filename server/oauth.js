@@ -205,15 +205,17 @@ async function authorizeGet(d, env, request) {
   for (const k of FIELDS) q[k] = url.searchParams.get(k) || '';
   const r = await readAuthorize(d, url.origin, q);
   if (r.fail) return r.fail;
-  if (request.headers.get('Sec-Fetch-Site') === 'cross-site') return bounce(url);
-  const adminEmail = await auth.adminSessionEmail(d, env, request);
-  const user = adminEmail ? null : await auth.currentUser(d, env, request, { member: true });
+  const pass = url.searchParams.get('ticket') || '';
+  const tk = pass ? await readTicket(d, env, pass, false, q) : null;
+  if (!tk && request.headers.get('Sec-Fetch-Site') === 'cross-site') return bounce(url);
+  const adminEmail = tk ? (tk.admin ? tk.email : null) : await auth.adminSessionEmail(d, env, request);
+  const user = tk ? (tk.admin ? null : { email: tk.email }) : adminEmail ? null : await auth.currentUser(d, env, request, { member: true });
   if (!adminEmail && !user) {
     // Sign in to the portal first, then come back here (login.js and portal.js pick up #next).
     return new Response(null, { status: 302, headers: Object.assign({ Location: '/app/login.html#next=' + encodeURIComponent(url.pathname + url.search) }, noStore) });
   }
   const email = adminEmail || user.email;
-  const hidden = FIELDS.map((k) => `<input type="hidden" name="${k}" value="${esc(q[k])}">`).join('');
+  const hidden = FIELDS.map((k) => `<input type="hidden" name="${k}" value="${esc(q[k])}">`).join('') + (tk ? `<input type="hidden" name="ticket" value="${esc(pass)}">` : '');
   const local = loopback(r.redirect);
   const head = `
 <p class="muted small">Signed in as ${esc(email)}${adminEmail ? ' · <b>admin</b>' : ''} · <a href="/app/login.html">not you?</a></p>
@@ -262,10 +264,13 @@ async function authorizePost(d, env, request) {
   for (const k of FIELDS) q[k] = String(form.get(k) || '');
   const r = await readAuthorize(d, url.origin, q);
   if (r.fail) return r.fail;
-  const asAdmin = form.get('access') === 'admin';
-  // Admin access needs a live admin session right now (authenticator code within the last 30 minutes of use).
-  const email = asAdmin ? await auth.adminSessionEmail(d, env, request) : ((await auth.currentUser(d, env, request, { member: true })) || {}).email;
-  if (!email) return new Response(null, { status: 303, headers: { Location: asAdmin ? adminSignIn(new URL('/oauth/authorize?' + new URLSearchParams(q), url)) : '/app/login.html' } });
+  let asAdmin = form.get('access') === 'admin';
+  let email = null;
+  const tk = form.get('ticket') ? await readTicket(d, env, String(form.get('ticket')), true, q) : null;
+  if (tk) { email = tk.email; asAdmin = tk.admin; }
+  // Without a pass: admin access needs a live admin session right now (code within the last 30 minutes of use).
+  else email = asAdmin ? await auth.adminSessionEmail(d, env, request) : ((await auth.currentUser(d, env, request, { member: true })) || {}).email;
+  if (!email) return new Response(null, { status: 303, headers: { Location: adminSignIn(new URL('/oauth/authorize?' + new URLSearchParams(q), url)) } });
   if (form.get('decision') !== 'allow') return backTo(r.redirect, { error: 'access_denied', error_description: 'You chose not to connect.', state: q.state, iss: url.origin });
   const t = Date.now();
   const grant = 'g_' + auth.randomHex(12);
@@ -383,6 +388,32 @@ export async function route(d, env, request) {
     console.error(e);
     return oauthError('server_error', 'Something went wrong on the server.', 500);
   }
+}
+
+// ── One-time passes from the sign-in page ─────────────────────────────
+// Signing in while connecting (login.js sends connect: true) also returns a pass that login.js adds to
+// the Allow screen's address. The Allow screen then knows who signed in even if the browser dropped
+// the session cookie. Passes work once, for 10 minutes; admin passes only come after the code.
+// A pass only works for the connect request it was made for (same app and PKCE challenge), so a
+// copied address can't be used to connect a different app or account.
+const bindOf = (clientId, challenge) => auth.sha256('tk:' + String(clientId || '') + '|' + String(challenge || ''));
+export async function makeTicket(d, email, admin, next) {
+  let q;
+  try { q = new URL(String(next || ''), 'https://x').searchParams; } catch (e) { return undefined; }
+  if (!q.get('client_id') || !q.get('code_challenge')) return undefined;
+  const t = auth.randomHex(32);
+  await run(d, 'DELETE FROM oauth_tickets WHERE expires_at < ?', Date.now());
+  await run(d, 'INSERT INTO oauth_tickets (id, email, admin, bind, expires_at) VALUES (?, ?, ?, ?, ?)', await auth.sha256(t), normEmail(email), admin ? 1 : 0, await bindOf(q.get('client_id'), q.get('code_challenge')), Date.now() + 10 * 60000);
+  return t;
+}
+async function readTicket(d, env, t, use, q) {
+  if (!/^[0-9a-f]{64}$/.test(t || '')) return null;
+  const id = await auth.sha256(t);
+  const r = await one(d, 'SELECT email, admin, bind, expires_at FROM oauth_tickets WHERE id = ?', id);
+  if (!r || r.expires_at < Date.now() || !auth.sameString(r.bind, await bindOf(q.client_id, q.code_challenge))) return null;
+  if (use) await run(d, 'DELETE FROM oauth_tickets WHERE id = ?', id);
+  const ok = r.admin ? await auth.adminStillOk(d, env, r.email) : await auth.mayUsePortal(d, env, r.email);
+  return ok ? { email: r.email, admin: !!r.admin } : null;
 }
 
 // ── For the MCP endpoint: who does this access token belong to? ────────

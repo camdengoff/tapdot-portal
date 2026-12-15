@@ -210,6 +210,15 @@ const SCHEMA = [
     grant_id TEXT PRIMARY KEY,
     email TEXT NOT NULL
   )`,
+  // One-time passes from the sign-in page to the Allow screen (10 minutes), so connecting doesn't
+  // depend on the browser keeping cookies (some in-app browsers don't). See oauth.js.
+  `CREATE TABLE IF NOT EXISTS oauth_tickets (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL,
+    admin INTEGER NOT NULL DEFAULT 0,
+    bind TEXT NOT NULL DEFAULT '',
+    expires_at INTEGER NOT NULL
+  )`,
   'CREATE INDEX IF NOT EXISTS oauth_grants_email ON oauth_grants (email)',
   'CREATE INDEX IF NOT EXISTS oauth_tokens_grant ON oauth_tokens (grant_id)',
   'CREATE INDEX IF NOT EXISTS admin_sessions_email ON admin_sessions (email)',

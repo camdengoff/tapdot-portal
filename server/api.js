@@ -112,7 +112,7 @@ export async function handle({ request, env, waitUntil }) {
     // ── Signed-out routes ────────────────────────────────────────────
     if (route('GET', 1, 'config')) return json({ google: auth.googleEnabled(env) });
     // Admin sign-in step 2 (on the regular sign-in page; see adminauth.js).
-    if (parts[0] === 'admin-auth') return await adminauth.route({ d, env, request, parts, json, body });
+    if (parts[0] === 'admin-auth') return await adminauth.route({ d, env, request, parts, json, body, ticket: oauth.makeTicket });
     if (parts[0] === 'auth') {
       if (route('POST', 2) && parts[1] === 'login') {
         const b = await body(request);
@@ -122,7 +122,8 @@ export async function handle({ request, env, waitUntil }) {
           start: (email) => adminauth.startFromPortal(d, env, request, email),
           failed: (email) => adminauth.passwordFailed(d, request, email),
         });
-        return typeof r === 'string' ? json({ ok: true }, 200, { 'Set-Cookie': r }) : json(r);
+        // Connecting Claude: also a one-time pass for the Allow screen (oauth.js).
+        return typeof r === 'string' ? json({ ok: true, ticket: b.connect ? await oauth.makeTicket(d, normEmail(b.email), false, b.connect) : undefined }, 200, { 'Set-Cookie': r }) : json(r);
       }
       if (route('POST', 2) && parts[1] === 'logout') {
         const h = new Headers({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
