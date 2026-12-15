@@ -18,6 +18,7 @@ import * as admin from './admin.js';
 import * as adminauth from './adminauth.js';
 import { feedProxy } from './feed.js';
 import * as oauth from './oauth.js';
+import * as tracer from './trace.js';
 
 const MAX_BODY = 20 * 1024 * 1024;
 
@@ -109,19 +110,40 @@ export async function handle({ request, env, waitUntil }) {
     const M = request.method;
     const route = (method, n, first) => M === method && parts.length === n && (!first || parts[0] === first);
 
+    // Temporary connect trace (trace.js): read with the key, and notes from the sign-in page.
+    if (route('GET', 1, 'trace')) {
+      const text = await tracer.read(d, url.searchParams.get('key'));
+      return text == null ? json({ error: 'Not found.' }, 404) : new Response(text, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
+    }
+    if (route('POST', 1, 'trace')) {
+      const b = await body(request);
+      await tracer.trace(d, request, 'page:' + String(b.page || '').slice(0, 20), String(b.e || '').replace(/[0-9a-f]{40,}/g, '…').slice(0, 300));
+      return json({ ok: true });
+    }
+
     // ── Signed-out routes ────────────────────────────────────────────
     if (route('GET', 1, 'config')) return json({ google: auth.googleEnabled(env) });
     // Admin sign-in step 2 (on the regular sign-in page; see adminauth.js).
-    if (parts[0] === 'admin-auth') return await adminauth.route({ d, env, request, parts, json, body, ticket: oauth.makeTicket });
+    if (parts[0] === 'admin-auth') {
+      try {
+        const res = await adminauth.route({ d, env, request, parts, json, body, ticket: oauth.makeTicket });
+        if (M === 'POST') await tracer.trace(d, request, 'admin-auth', parts[1] + ' ' + res.status);
+        return res;
+      } catch (e) { if (M === 'POST') await tracer.trace(d, request, 'admin-auth', parts[1] + ' error ' + (e.status || 500) + ': ' + e.message); throw e; }
+    }
     if (parts[0] === 'auth') {
       if (route('POST', 2) && parts[1] === 'login') {
         const b = await body(request);
         // Admins: the right password goes on to the authenticator code (adminauth.js), answered with
         // {admin, challenge, enrolled, member} instead of a session.
-        const r = await auth.passwordLogin(d, env, b.email, b.password, {
-          start: (email) => adminauth.startFromPortal(d, env, request, email),
-          failed: (email) => adminauth.passwordFailed(d, request, email),
-        });
+        let r;
+        try {
+          r = await auth.passwordLogin(d, env, b.email, b.password, {
+            start: (email) => adminauth.startFromPortal(d, env, request, email),
+            failed: (email) => adminauth.passwordFailed(d, request, email),
+          });
+        } catch (e) { await tracer.trace(d, request, 'login', 'error ' + (e.status || 500) + ': ' + e.message + ' connect=' + !!b.connect); throw e; }
+        await tracer.trace(d, request, 'login', (typeof r === 'string' ? 'church session' : 'admin → code step (enrolled=' + r.enrolled + ', member=' + r.member + ')') + ' connect=' + !!b.connect);
         // Connecting Claude: also a one-time pass for the Allow screen (oauth.js).
         return typeof r === 'string' ? json({ ok: true, ticket: b.connect ? await oauth.makeTicket(d, normEmail(b.email), false, b.connect) : undefined }, 200, { 'Set-Cookie': r }) : json(r);
       }
@@ -132,7 +154,11 @@ export async function handle({ request, env, waitUntil }) {
         return new Response(JSON.stringify({ ok: true }), { headers: h });
       }
       if (route('GET', 2) && parts[1] === 'google') return auth.googleStart(env, request);
-      if (route('GET', 3) && parts[1] === 'google' && parts[2] === 'callback') return auth.googleCallback(d, env, request, adminauth.googleDone(d, env));
+      if (route('GET', 3) && parts[1] === 'google' && parts[2] === 'callback') {
+        const res = await auth.googleCallback(d, env, request, adminauth.googleDone(d, env));
+        await tracer.trace(d, request, 'google', 'back → ' + String(res.headers.get('Location') || '').replace(/#.*$/, (h) => (/error=/.test(h) ? decodeURIComponent(h).slice(0, 120) : /c=/.test(h) ? '#code step' : h)));
+        return res;
+      }
       if (route('GET', 2) && parts[1] === 'link') {
         const email = await auth.readLink(d, url.searchParams.get('token'));
         if (!email) throw new HttpError(400, 'This link has expired or was already used. Ask for a new one.');
@@ -153,7 +179,7 @@ export async function handle({ request, env, waitUntil }) {
 
     // ── Everything else needs a signed-in person ─────────────────────
     const user = await auth.currentUser(d, env, request);
-    if (!user) throw new HttpError(401, 'Please sign in.');
+    if (!user) { if (route('GET', 1, 'me')) await tracer.trace(d, request, 'me', '401 not signed in'); throw new HttpError(401, 'Please sign in.'); }
     const log = (action, target, detail, churchId) => auth.log(d, user.email, action, target, detail, churchId);
 
     if (route('GET', 1, 'me')) {

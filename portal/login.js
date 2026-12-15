@@ -4,14 +4,17 @@
 (function () {
   const $ = (s) => document.querySelector(s);
   // Settings arrive after # (password links, Google) or ? (connecting Claude: some in-app browsers drop #).
+  // Temporary: short notes on each sign-in step (no emails, passwords or codes), to fix the Claude connect loop.
+  const tr = (e) => { try { fetch('/api/trace', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ page: 'login', e }), keepalive: true, credentials: 'same-origin' }).catch(() => {}); } catch (x) { /* never mind */ } };
+  tr('load: next in ?=' + /[?&]next=/.test(location.search) + ' #=' + /next=/.test(location.hash) + ' why=' + (new URLSearchParams(location.search).get('why') || new URLSearchParams(location.hash.slice(1)).get('why') || '-') + ' popup=' + !!window.opener + ' cookies=' + navigator.cookieEnabled);
   const hash = new URLSearchParams(location.hash.slice(1));
   new URLSearchParams(location.search).forEach((v, k) => { if (!hash.has(k)) hash.set(k, v); });
   history.replaceState(null, '', location.pathname); // keep sign-in tokens out of browser history (both # and ?)
   const msg = (text, good) => { const m = $('#msg'); m.textContent = text || ''; m.hidden = !text; m.classList.toggle('good', !!good); };
   // If something breaks on this page, show it (a screenshot of it helps fix it).
-  window.addEventListener('error', (e) => { msg('Something went wrong on this page: ' + (e.message || 'unknown error')); });
+  window.addEventListener('error', (e) => { tr('js error: ' + e.message); msg('Something went wrong on this page: ' + (e.message || 'unknown error')); });
   const FORMS = ['#signin', '#setpw', '#step2', '#needSetup', '#enroll', '#recovery', '#pwForm'];
-  const show = (id) => { FORMS.forEach((s) => { $(s).hidden = s !== id; }); const f = $(id).querySelector('input'); if (f) f.focus(); };
+  const show = (id) => { tr('show ' + id); FORMS.forEach((s) => { $(s).hidden = s !== id; }); const f = $(id).querySelector('input'); if (f) f.focus(); };
   const busy = (form, on) => form.querySelectorAll('button, input').forEach((el) => { el.disabled = on; });
 
   async function post(url, data) {
@@ -20,7 +23,7 @@
     if (!r.ok) throw new Error(out.error || 'Something went wrong. Please try again.');
     return out;
   }
-  const submit = (form, fn) => { form.onsubmit = async (e) => { e.preventDefault(); busy(form, true); msg(''); try { await fn(); } catch (x) { msg(x.message); if (/timed out/.test(x.message)) setTimeout(() => location.replace('login.html'), 2500); } busy(form, false); }; };
+  const submit = (form, fn) => { form.onsubmit = async (e) => { e.preventDefault(); tr('submit #' + form.id); busy(form, true); msg(''); try { await fn(); } catch (x) { tr('error on #' + form.id + ': ' + x.message); msg(x.message); if (/timed out/.test(x.message)) setTimeout(() => location.replace('login.html'), 2500); } busy(form, false); }; };
   const digits = (el) => el.addEventListener('input', () => { if (/^\d[\d\s]*$/.test(el.value)) el.value = el.value.replace(/\D/g, '').slice(0, 6); });
 
   // Coming from "Connect Claude" (/oauth/authorize): go back there after signing in. Kept in
@@ -28,10 +31,12 @@
   let NEXT = hash.get('next') || '';
   try { if (NEXT) sessionStorage.setItem('doorstep-next', NEXT); else NEXT = sessionStorage.getItem('doorstep-next') || ''; } catch (e) { /* this visit only */ }
   if (!/^\/oauth\/authorize\?[^#]*$/.test(NEXT)) NEXT = '';
+  tr('connect next kept=' + !!NEXT);
   // `r.ticket`: a one-time pass to the Allow screen, so connecting works even where the browser
   // doesn't keep the sign-in cookie (some in-app browsers).
   const go = (admin, r) => {
     try { sessionStorage.removeItem('doorstep-next'); } catch (e) { /* nothing stored */ }
+    tr('go → ' + (NEXT ? 'authorize, ticket=' + !!(r && r.ticket) : admin ? 'admin' : 'portal'));
     location.replace(NEXT ? NEXT + (r && r.ticket ? '&ticket=' + encodeURIComponent(r.ticket) : '') : (admin ? '/app/#admin' : '/app/'));
   };
   const C = () => (NEXT ? { connect: NEXT } : {});

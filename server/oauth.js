@@ -22,6 +22,7 @@
 //   everywhere, a password change, or an admin turning the account off disconnects them too.
 import { HttpError, one, all, run, normEmail } from './db.js';
 import * as auth from './auth.js';
+import { trace } from './trace.js';
 
 const ACCESS_TTL = 3600 * 1000;
 const REFRESH_TTL = 60 * 864e5;
@@ -204,12 +205,12 @@ async function authorizeGet(d, env, request) {
   const q = {};
   for (const k of FIELDS) q[k] = url.searchParams.get(k) || '';
   const r = await readAuthorize(d, url.origin, q);
-  if (r.fail) return r.fail;
+  if (r.fail) { await trace(d, request, 'authorize', 'bad request: ' + r.fail.status + ' params=' + FIELDS.filter((k) => q[k]).join(',')); return r.fail; }
   const pass = url.searchParams.get('ticket') || '';
   const got = pass ? await readTicket(d, env, pass, false, q) : null;
   const tk = got && got.email && !got.why ? got : null;
   const site = request.headers.get('Sec-Fetch-Site') || '';
-  if (!tk && !pass && site === 'cross-site') return bounce(url);
+  if (!tk && !pass && site === 'cross-site') { await trace(d, request, 'authorize', 'bounce (cross-site)'); return bounce(url); }
   const adminEmail = tk ? (tk.admin ? tk.email : null) : await auth.adminSessionEmail(d, env, request);
   const user = tk ? (tk.admin ? null : { email: tk.email }) : adminEmail ? null : await auth.currentUser(d, env, request, { member: true });
   if (!adminEmail && !user) {
@@ -217,11 +218,13 @@ async function authorizeGet(d, env, request) {
     // Coming back here after signing in and still not known: say why on the sign-in page, and log it.
     const cookies = request.headers.get('Cookie') || '';
     const why = got && got.why ? got.why : site === 'same-origin' ? (/td_(session|admin)=/.test(cookies) ? 'cookie-not-accepted' : 'no-cookie') : '';
+    await trace(d, request, 'authorize', 'not signed in → sign-in page' + (why ? ' why=' + why : '') + ' ticket=' + (pass ? (got && got.why) || 'ok?' : 'none'));
     if (why) await auth.log(d, (got && got.email) || '', 'app.connect.fail', (got && got.email) || '', why + ' · ' + (site || 'no fetch-site') + ' · ' + String(request.headers.get('User-Agent') || '').slice(0, 120));
     const back = new URLSearchParams({ q: url.pathname + url.search.replace(/&ticket=[0-9a-f]*/, '') });
     return new Response(null, { status: 302, headers: Object.assign({ Location: '/app/login?next=' + encodeURIComponent(back.get('q')) + (why ? '&why=' + why : '') }, noStore) });
   }
   const email = adminEmail || user.email;
+  await trace(d, request, 'authorize', 'Allow screen (' + (adminEmail ? 'admin' : 'member') + ', via ' + (tk ? 'pass' : 'cookie') + ')');
   const hidden = FIELDS.map((k) => `<input type="hidden" name="${k}" value="${esc(q[k])}">`).join('') + (tk ? `<input type="hidden" name="ticket" value="${esc(pass)}">` : '');
   const local = loopback(r.redirect);
   const head = `
@@ -277,6 +280,7 @@ async function authorizePost(d, env, request) {
   if (tk) { email = tk.email; asAdmin = tk.admin; }
   // Without a pass: admin access needs a live admin session right now (code within the last 30 minutes of use).
   else email = asAdmin ? await auth.adminSessionEmail(d, env, request) : ((await auth.currentUser(d, env, request, { member: true })) || {}).email;
+  await trace(d, request, 'allow-post', (email ? 'known' : 'unknown') + ' decision=' + form.get('decision') + ' pass=' + (form.get('ticket') ? (tk ? 'ok' : 'bad') : 'none'));
   if (!email) return new Response(null, { status: 303, headers: { Location: adminSignIn(new URL('/oauth/authorize?' + new URLSearchParams(q), url)) } });
   if (form.get('decision') !== 'allow') return backTo(r.redirect, { error: 'access_denied', error_description: 'You chose not to connect.', state: q.state, iss: url.origin });
   const t = Date.now();
@@ -326,6 +330,13 @@ async function b64urlSha256(s) {
 }
 
 async function token(d, env, request) {
+  const res = await token1(d, env, request.clone ? request.clone() : request);
+  let detail = String(res.status);
+  try { const j = await res.clone().json(); detail += ' ' + (j.error ? j.error + ': ' + j.error_description : 'tokens issued'); } catch (e) { /* no body */ }
+  await trace(d, request, 'token', detail);
+  return res;
+}
+async function token1(d, env, request) {
   const type = request.headers.get('Content-Type') || '';
   let f;
   try { f = type.includes('application/json') ? await request.json() : Object.fromEntries(new URLSearchParams(await request.text())); }
@@ -386,7 +397,7 @@ export async function route(d, env, request) {
   try {
     if (path === '/oauth/authorize' && M === 'GET') return await authorizeGet(d, env, request);
     if (path === '/oauth/authorize' && M === 'POST') return await authorizePost(d, env, request);
-    if (path === '/oauth/register' && M === 'POST') return await register(d, request);
+    if (path === '/oauth/register' && M === 'POST') { const res = await register(d, request); await trace(d, request, 'register', String(res.status)); return res; }
     if (path === '/oauth/token' && M === 'POST') return await token(d, env, request);
     if (path === '/oauth/revoke' && M === 'POST') return await revoke(d, request);
     return jsonOut({ error: 'not_found' }, 404);
