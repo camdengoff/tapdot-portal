@@ -15,7 +15,6 @@
 import { HttpError, now, all, one, run, slugify, isSlug } from './db.js';
 import * as auth from './auth.js';
 import * as oauth from './oauth.js';
-import { trace } from './trace.js';
 import * as stats from './stats.js';
 import * as templates from './templates.js';
 import TD, { render } from './td.js';
@@ -62,7 +61,6 @@ export async function handle(d, env, request) {
   const user = await oauth.tokenUser(d, env, request);
   if (!user) {
     const hadToken = /^Bearer\s/i.test(request.headers.get('Authorization') || '');
-    await trace(d, request, 'mcp', '401 ' + (hadToken ? 'token not accepted' : 'no token') + ' ' + request.method);
     return out(rpcError(null, -32001, 'Sign in to DoorStep to use this connector.'), 401, {
       'WWW-Authenticate': 'Bearer realm="DoorStep", resource_metadata="' + oauth.metadataUrl(url.origin) + '"' + (hadToken ? ', error="invalid_token", error_description="The access token is missing, expired or was disconnected."' : '') + ', scope="pages"',
     });
@@ -74,7 +72,6 @@ export async function handle(d, env, request) {
   let msg;
   try { const text = await request.text(); if (text.length > MAX_PAGE + 1e6) return out(rpcError(null, -32600, 'That request is too big (over 20 MB).'), 413); msg = JSON.parse(text); } catch (e) { return out(rpcError(null, -32700, 'The request was not valid JSON.'), 400); }
   const ctx = { d, env, user, origin: url.origin };
-  if (msg && msg.method === 'initialize') await trace(d, request, 'mcp', 'initialize ok (' + (user.admin ? 'admin' : 'member') + ')');
   if (Array.isArray(msg)) {
     if (!msg.length) return out(rpcError(null, -32600, 'Empty batch.'), 400);
     const answers = (await Promise.all(msg.map((m) => one1(ctx, m)))).filter(Boolean);
